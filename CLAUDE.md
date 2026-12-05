@@ -19,7 +19,10 @@ game and sends LogOutput.log and screenshots.
 3. Engine facts: [docs/engine/](docs/engine/README.md). Build/checks:
    [docs/testing/build-and-checks.md](docs/testing/build-and-checks.md). In-raid checks and log
    reading: [docs/testing/in-raid-regression.md](docs/testing/in-raid-regression.md).
-4. History (release notes, investigations, old test plans; some statements superseded):
+4. Next version: [docs/plans/1.1.0.md](docs/plans/1.1.0.md) is the 1.1.0 wireframe (heal the prisoner,
+   meds you drop, follow closer, Move there, Stay/Follow fixes, new menu layout) with the engine facts
+   and bug causes found. Not started: build it only when Joel says so.
+5. History (release notes, investigations, old test plans; some statements superseded):
    `docs/history/releases-*.md`. Open only when you need why something is the way it is
    (search it for the symbol or version; don't read it whole).
 
@@ -41,7 +44,7 @@ dotnet build src\Mercy\Mercy.csproj -c Debug -p:SPTPath=H:\SPT4.1.X   # compile 
 ## Releases (only when Joel asks)
 
 - Latest: **1.0.0** (2026-11-22, tag `v1.0.0`, GitHub release marked Latest, asset `Mercy-1.0.0.zip`).
-  Not yet on the Forge.
+  On the Forge: https://sp-mod.com/mod/3447/mercy (comments load lazily: a plain fetch shows none).
 - Steps: bump both versions, `pack.ps1 -Install`, update CURRENT_STATUS + `docs/history/releases-<major.minor>.md`,
   commit, `git tag -a vX.Y.Z`, push main and the tag, `gh release create vX.Y.Z dist\Mercy-X.Y.Z.zip --latest`.
 - Release notes and [MOD-PAGE.md](MOD-PAGE.md) (the Forge description; Joel pastes it himself) stay short and
