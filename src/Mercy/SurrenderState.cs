@@ -21,7 +21,10 @@ namespace Mercy
     // still in HandsUp and still watching for an opening.
     // 0.23.0 StepBack: a captor asked him to step off the gear at his feet (one short walk,
     // hands up, facing his captor; CaptorLoot.StandPoint).
-    internal enum Order { None, Follow, Kneel, StepBack }
+    // 1.1.0: MoveThere (you pointed at a spot: he walks there hands up, then waits).
+    internal enum Order { None, Follow, Kneel, StepBack, MoveThere }
+
+    internal enum TreatStage { None, Fetch, Taking, Lowering, Applying, Stowing }
 
     internal sealed class SurrenderState
     {
@@ -216,6 +219,48 @@ namespace Mercy
 
         // Follow: a failed path is retried at most once a second (not a path solve per frame).
         internal float FollowRetryAt;
+        // 1.1.0: catching up (sprinting, hands on his head) once you are past "Follow catch-up beyond";
+        // back to a walk within FollowDistance + 2 m.
+        internal bool FollowCatchUp;
+
+        // 1.1.0: told to Stay (or Get down) by you: until StayUntil your walking away or going out of
+        // his sight doesn't count as "captor gone" (Orders.StartStay). StayAt: the spot he walks
+        // back to if pushed off it; StayReturning while he does.
+        internal float StayUntil = -1f;
+        internal Vector3 StayAt;
+        internal bool StayReturning;
+        internal bool Staying => StayUntil > Time.time;
+
+        // 1.1.0: Move there (Orders, MoveAim): where to, and until when he keeps trying.
+        internal Vector3 MoveTarget;
+        internal float MoveUntil;
+
+        // 1.1.0: treating his own wounds (Medic.cs). TreatItem / TreatPart: what and where; TreatToken
+        // drops stale game callbacks; TreatUntil: the whole treatment's limit. TreatYours: the meds
+        // were ones you dropped for him (trust). Treated: he was treated with yours this surrender.
+        internal TreatStage Treat;
+        internal EFT.InventoryLogic.Meds TreatItem;
+        internal EBodyPart TreatPart;
+        internal string TreatNeed;
+        internal int TreatToken;
+        internal float TreatUntil;
+        internal float TreatStageSince;
+        internal bool TreatYours;
+        internal bool Treated;
+        internal Player TruceWith;           // let go by you after you treated him: a truce at the hand-back
+        internal bool Treating => Treat != TreatStage.None;
+        // Dropped meds (Medic.LookForMeds): what lay there already, what he turned down and when he
+        // weighs it again, the one he walks to.
+        internal readonly HashSet<EFT.InventoryLogic.Item> MedsKnown = new HashSet<EFT.InventoryLogic.Item>();
+        internal readonly Dictionary<EFT.InventoryLogic.Item, float> MedsRethink = new Dictionary<EFT.InventoryLogic.Item, float>();
+        internal bool MedsScanned;
+        internal float NextMedsLook;
+        internal float MedsDecideAt = -1f;
+        internal EFT.InventoryLogic.Item MedsSpotted;
+        internal Vector3 MedsAt;
+
+        // Moving because he was told to (guards don't read it as "moving off").
+        internal bool OrderedMove => Order == Order.Follow || Order == Order.StepBack || Order == Order.MoveThere || StayReturning || Treat == TreatStage.Fetch;
 
         // 0.21.0: incoming fire that broke (or reached) this encounter (FireBreak.cs). FirePending:
         // the layer reacts on its next frame (SurrenderLogic.UnderFire). FireFrom: where it came
@@ -510,6 +555,11 @@ namespace Mercy
             ClosestDist = float.MaxValue;
             OfferRef = float.MaxValue;
             CoveredSince = -1f;
+            StayUntil = -1f;
+            StayReturning = false;
+            FollowCatchUp = false;
+            Medic.Reset(this);
+            TruceWith = null;
             KneelFallback = null;
             KneelEscape = false;
             KneelSpotMoving = false;

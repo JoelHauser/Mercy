@@ -79,3 +79,16 @@ transaction in progress. [code; log: no busy-hands lines in the 2026-11-21 0.24.
 
 - `Physics.OverlapSphere` on Interactive/Loot/Deadbody layers; collider -> InteractableObject cached
   per raid; buffer 1024 (bodies have a dozen-plus colliders; 256 could drop guns silently). [code]
+
+## Meds (1.1.0, Medic.cs)
+
+- Bots heal only through the AI's HealNode -> `BotFirstAid.TryApplyToCurrentPart` /
+  `BotSurgicalKit`; their used-callbacks call `WeaponManager.Selector.TakePrevWeapon()` (a gun into
+  the hands). Under our layer we call `Player.SetInHands(Meds, EBodyPart, variant, cb)` ourselves
+  (what `BotFirstAid.ApplyToSelf` does) and `IMedsController.SetOnUsedCallback`. [code]
+- His meds: `InventoryController.GetAcceptableItemsNonAlloc(BotMedecine.anySlots, List<Meds>)`. [code]
+- Needs: `IHealthController.FindExistingEffect<IHeavyBleeding|ILightBleeding|IFracture>(part)`,
+  `GetBodyPartHealth(part)`, `IsBodyPartDestroyed(part)`; item fit `CanApplyItem(item, part)`.
+  `Drugs` (painkillers) pass CanApplyItem for any part, so only `MedKit` and `Medical` count. [code]
+- Not yet seen in a raid: whether the finished MedsController stays in his hands after the
+  used-callback (we empty them either way), and the animation with the arms-up pose off.

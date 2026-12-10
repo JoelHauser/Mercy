@@ -19,9 +19,10 @@ game and sends LogOutput.log and screenshots.
 3. Engine facts: [docs/engine/](docs/engine/README.md). Build/checks:
    [docs/testing/build-and-checks.md](docs/testing/build-and-checks.md). In-raid checks and log
    reading: [docs/testing/in-raid-regression.md](docs/testing/in-raid-regression.md).
-4. Next version: [docs/plans/1.1.0.md](docs/plans/1.1.0.md) is the 1.1.0 wireframe (heal the prisoner,
-   meds you drop, follow closer, Move there, Stay/Follow fixes, new menu layout) with the engine facts
-   and bug causes found. Not started: build it only when Joel says so.
+4. Next version: [docs/plans/1.1.0.md](docs/plans/1.1.0.md) (heal the prisoner, meds you drop, follow
+   closer, Move there, Stay/Follow fixes, new menu layout). All of it implemented 2026-12-09 as 1.1.0
+   (build passed, installed in H:\SPT4.1.X, not yet run in game; not released). Next: Joel's test raid
+   against the checklist in CURRENT_STATUS, then fixes, then the release.
 5. History (release notes, investigations, old test plans; some statements superseded):
    `docs/history/releases-*.md`. Open only when you need why something is the way it is
    (search it for the symbol or version; don't read it whole).
@@ -140,7 +141,9 @@ dotnet build src\Mercy\Mercy.csproj -c Debug -p:SPTPath=H:\SPT4.1.X   # compile 
   (lethal decisions), `Restraint` (hold-fire per observer), `Overwatch` (squad guard), `CaptorLoot`/
   `GearNeeds` (gear), `FireBreak` (incoming fire ends hold-ups).
 - Pose: `ArmPosePatch` (VisualPass postfix) runs Kneel/Presence/ArmPose/Fingers in a fixed order.
-- Input: `OrderMenu` + `InputGuard`; all orders through `Orders.Give`.
+- Input: `OrderMenu` + `InputGuard`; all orders through `Orders.Give`. Menu (1.1.0): 1 Drop weapons,
+  2 Drop kit, 3 Armour off, 4 Follow me / Stay, 5 Get down / Stand up, 6 Hands on head / up, 7 Turn
+  around, 8 Move there (`MoveAim`), 9 Let go, 0 Patch yourself up (`Medic`).
 - Debug: `Scenarios/` sandbox, `ReleaseWatch`, `SurrenderStats`, `Perf`.
   Full map: docs/CODE_MAP.md.
 

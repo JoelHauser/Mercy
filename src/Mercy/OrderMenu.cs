@@ -8,7 +8,8 @@ namespace Mercy
     // go at the end: the menu's numbering of the older orders never changes.
     // 0.23.0 DropItem / StepBack: bot captors only (never in the menu): one named item he wears
     // (GearNeeds), and a step off the gear at his feet (CaptorLoot.StandPoint).
-    internal enum OrderKind { DropWeapons, DropKit, ArmourOff, Follow, Kneel, Stay, Leave, Stand, HandsOnHead, HandsUp, TurnAround, DropItem, StepBack }
+    // 1.1.0: MoveThere (menu 8, then the aim mode: MoveAim) and PatchUp (menu 0).
+    internal enum OrderKind { DropWeapons, DropKit, ArmourOff, Follow, Kneel, Stay, Leave, Stand, HandsOnHead, HandsUp, TurnAround, DropItem, StepBack, MoveThere, PatchUp }
 
     internal enum NoteKind { Info, Success, Error }
 
@@ -106,6 +107,7 @@ namespace Mercy
         // Raid end, disable, teardown: closed, nothing blocked.
         internal void Reset()
         {
+            MoveAim.Reset();
             _open = null;
             _hover = null;
             InputGuard.Reset();
@@ -120,8 +122,12 @@ namespace Mercy
             {
                 Close(null, NoteKind.Info);
                 _hover = null;
+                if (MoveAim.Active) { MoveAim.Reset(); InputGuard.Release(); }
                 return;
             }
+
+            // 1.1.0: choosing a spot for Move there: the keys are the aim's, the menu stays shut.
+            if (MoveAim.Active) { MoveAim.Update(me); return; }
 
             // A game screen over the raid (inventory, pause menu, chat, the F12 config) shows the
             // cursor; it has the keyboard then, not us.
@@ -202,8 +208,10 @@ namespace Mercy
         // unavailable right now (shown greyed with the reason, never renumbered). Posture is one
         // slot (Get down / Stand up) and hands another (Hands on head / Hands up): each pair is one
         // order with two states, so the nine fit 1-9 and nothing is left without a key.
-        //   1 Drop weapons  2 Drop kit  3 Armour off  4 Follow me  5 Get down / Stand up
-        //   6 Hands on head / Hands up  7 Turn around  8 Stay  9 Let go
+        //   1 Drop weapons  2 Drop kit  3 Armour off  4 Follow me / Stay  5 Get down / Stand up
+        //   6 Hands on head / Hands up  7 Turn around  8 Move there  9 Let go  0 Patch yourself up
+        // 1.1.0: 8 was Stay (Stay is now 4 while he follows; with Move there off, 8 is still Stay);
+        // 0 was close (closing is looking away or walking off; 0 is harmless if pressed by habit).
         private void BuildOptions()
         {
             _count = 0;
@@ -214,8 +222,9 @@ namespace Mercy
             Add(OrderKind.Kneel, 5);
             if (Settings.HandsOnHeadOrder.Value) Add(OrderKind.HandsOnHead, 6);
             if (Settings.TurnOrder.Value) Add(OrderKind.TurnAround, 7);
-            Add(OrderKind.Stay, 8);
+            Add(Settings.MoveThereOrder.Value ? OrderKind.MoveThere : OrderKind.Stay, 8);
             Add(OrderKind.Leave, 9);
+            if (Settings.PatchUpOrder.Value) Add(OrderKind.PatchUp, 0);
         }
 
         private void Add(OrderKind k, int digit)
@@ -252,7 +261,17 @@ namespace Mercy
                         else if (!Arsenal.HasItems(s.Bot, Arsenal.ArmourOrderSlots, true)) reason = "No armour";
                         break;
                     case OrderKind.Follow:
-                        if (s.Order == Order.Follow) { current = true; reason = "Following"; }
+                        // 1.1.0: Follow me / Stay is one toggle (Resolve); following shows as current.
+                        if (s.Treating) reason = "Treating wounds";
+                        else if (s.Order == Order.Follow) current = true;
+                        break;
+                    case OrderKind.MoveThere:
+                        if (s.Treating) reason = "Treating wounds";
+                        else if (s.Order == Order.MoveThere) current = true;
+                        break;
+                    case OrderKind.PatchUp:
+                        reason = Medic.Unavailable(s);
+                        if (reason == "Treating wounds") current = true;
                         break;
                     case OrderKind.Kneel:
                         // Get down, or Stand up once he is down / going down (Resolve).
@@ -260,10 +279,11 @@ namespace Mercy
                         else if (s.KneelFallback != null) { current = true; reason = "Can't kneel here"; }
                         break;
                     case OrderKind.HandsOnHead:
-                        if (dropping || s.DropPending || s.HandsPending) reason = "Hands busy";
+                        if (s.Treating) reason = "Treating wounds";
+                        else if (dropping || s.DropPending || s.HandsPending) reason = "Hands busy";
                         break;
                     case OrderKind.TurnAround:
-                        reason = Facing.Unavailable(s);
+                        reason = s.Treating ? "Treating wounds" : Facing.Unavailable(s);
                         if (reason == null && s.TurnedAway) current = true;
                         break;
                 }
@@ -311,7 +331,6 @@ namespace Mercy
                 for (int d = 0; d < 10; d++)
                 {
                     if (!Input.GetKeyDown(Alpha[d]) && !(pad && Input.GetKeyDown(Keypad[d]))) continue;
-                    if (d == 0) { Close(null, NoteKind.Info); return; }
                     int at = -1;
                     for (int i = 0; i < _count; i++) if (_options[i].Digit == d) { at = i; break; }
                     if (at >= 0)
@@ -319,6 +338,7 @@ namespace Mercy
                         if (_index != at) { _index = at; _version++; }
                         Submit(at, me);
                     }
+                    else if (d == 0) Close(null, NoteKind.Info);   // Patch yourself up turned off: 0 closes, as before
                     else Footer(NoDigit[d], NoteKind.Error);
                     return;
                 }
@@ -346,7 +366,7 @@ namespace Mercy
         // BepInEx's KeyboardShortcut.IsDown refuses any other held key, so the menu key did
         // nothing while you walked (W held). Here: the main key went down and its own
         // modifiers are held; other keys don't matter.
-        private static bool Pressed(BepInEx.Configuration.KeyboardShortcut k)
+        internal static bool Pressed(BepInEx.Configuration.KeyboardShortcut k)
         {
             if (k.MainKey == KeyCode.None || !Input.GetKeyDown(k.MainKey)) return false;
             foreach (KeyCode m in k.Modifiers)
@@ -394,6 +414,8 @@ namespace Mercy
                 return;
             }
             Close(null, NoteKind.Info);
+            // 1.1.0: Move there first asks where (MoveAim); the order is given when you confirm a spot.
+            if (o.Kind == OrderKind.MoveThere) { MoveAim.Begin(s, me); return; }
             Orders.Give(s, Resolve(s, o.Kind), me, human: true, out _);
         }
 
@@ -426,6 +448,7 @@ namespace Mercy
             if (s == null) return k;
             if (k == OrderKind.HandsOnHead && s.HandsOnHead) return OrderKind.HandsUp;
             if (k == OrderKind.Kneel && (s.Order == Order.Kneel || Kneel.Active(s))) return OrderKind.Stand;
+            if (k == OrderKind.Follow && s.Order == Order.Follow) return OrderKind.Stay;
             return k;
         }
 
@@ -439,6 +462,8 @@ namespace Mercy
                 case OrderKind.Follow: return "Follow me";
                 case OrderKind.Kneel: return "Get down";
                 case OrderKind.Stay: return "Stay";
+                case OrderKind.MoveThere: return "Move there";
+                case OrderKind.PatchUp: return "Patch yourself up";
                 case OrderKind.Stand: return "Stand up";
                 case OrderKind.HandsOnHead: return "Hands on head";
                 case OrderKind.HandsUp: return "Hands up";
@@ -459,6 +484,7 @@ namespace Mercy
         internal void OnGUI()
         {
             if (Event.current.type != EventType.Repaint) return;
+            MoveAim.Draw();
             _view.Draw(this);
         }
 
@@ -787,7 +813,7 @@ namespace Mercy
                     Color fg = sel && o.Available ? TextDark : o.Available ? Text : TextOff;
                     if (sel && o.Available) Fill(b, TextDark * new Color(1f, 1f, 1f, 0.85f));
                     else Outline(b, o.Available ? new Color(Text.r, Text.g, Text.b, 0.45f) : new Color(TextOff.r, TextOff.g, TextOff.b, 0.5f));
-                    if (o.Digit > 0 && o.Digit < Digits.Length)
+                    if (o.Digit >= 0 && o.Digit < Digits.Length)
                         Print(b, Digits[o.Digit], _badge, sel && o.Available ? Accent : o.Available ? Text : TextOff);
 
                     Rect lab = new Rect(b.xMax + 8f * k, r.y, r.xMax - b.xMax - 14f * k, r.height);
@@ -858,7 +884,7 @@ namespace Mercy
             // 0.17.0: the key hint, short (a passing message replaces it).
             private static string FooterHint(int count)
             {
-                string pick = Settings.NumberKeysChoice.Value != NumberKeysMode.Off ? "1-9 give  0 close  " : "";
+                string pick = Settings.NumberKeysChoice.Value == NumberKeysMode.Off ? "" : Settings.PatchUpOrder.Value ? "0-9 give  " : "1-9 give  0 close  ";
                 string sel = Settings.WheelSelect.Value ? "wheel" : $"{KeyText(Settings.PrevKey.Value.MainKey)}{KeyText(Settings.NextKey.Value.MainKey)}";
                 return $"{pick}{sel} + {KeyText(Settings.MenuKey.Value.MainKey)}";
             }

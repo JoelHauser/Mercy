@@ -926,7 +926,7 @@ namespace Mercy
             if (cs.Approaching || cs.CloseTries >= 2 || cs.Unsafe) return false;
             if (cs.CloseDecided && !cs.Close) return false;
             // Control first: hands up and empty (the held gun on the ground), no order in progress.
-            if (s.Weight < 0.95f || s.DropPending || s.HandsPending || !Arsenal.HandsEmpty(s.Bot) || Kneel.Active(s) || s.Order == Order.Follow) return false;
+            if (s.Weight < 0.95f || s.DropPending || s.HandsPending || !Arsenal.HandsEmpty(s.Bot) || Kneel.Active(s) || s.OrderedMove || s.Treating) return false;
             float d = Vector3.Distance(cs.Bot.Position, s.Bot.Position);
             float standoff = Settings.CaptorStandoff.Value;
             if (d <= standoff + 1.5f) { cs.CloseDecided = true; return false; }

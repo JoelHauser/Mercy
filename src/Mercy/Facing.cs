@@ -78,7 +78,7 @@ namespace Mercy
             ok = true;
             s.TurnDir = away;
             s.TurnBy = by;
-            if (s.Order == Order.Follow) s.Order = Order.None;
+            if (s.Order == Order.Follow || s.Order == Order.MoveThere) s.Order = Order.None;
             Gestures.Cancel(s, "turning round");
             Vector3 f = s.Bot.Transform.Original.forward; f.y = 0f;
             float off = f.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(f, away, Vector3.up) : 0f;

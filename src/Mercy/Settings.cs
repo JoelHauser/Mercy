@@ -82,7 +82,7 @@ namespace Mercy
         //
         // A value still at its OLD default moves to the new one, once; anything the user set
         // themselves is left alone. Per version, so a file already at 19 still gets the later steps.
-        private const int CurrentConfigVersion = 25;
+        private const int CurrentConfigVersion = 26;
 
         internal static void Migrate()
         {
@@ -112,6 +112,12 @@ namespace Mercy
                 // 0.25.0: abandonment noticed from the cues, then a reaction time (0.24.0: 2.5-9 s).
                 Move(AbandonAssessMin, 2.5f, moved);
                 Move(AbandonAssessMax, 9f, moved);
+            }
+            if (from < 26)
+            {
+                // 1.1.0: following prisoners keep closer (Forge request: 4 m felt like being left).
+                Move(FollowDistance, 4f, moved);
+                Move(FollowTolerance, 1f, moved);
             }
             ConfigVersion.Value = CurrentConfigVersion;
             if (moved.Count > 0)

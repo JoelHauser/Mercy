@@ -12,24 +12,27 @@ namespace Mercy
     internal static class Orders
     {
         // debug: the kneel test keys give orders from any distance (same path otherwise).
-        internal static bool CanGive(SurrenderState s, Player by, bool human, out string why, bool debug = false)
+        // 1.1.0: Move there is given from where you aimed (you may have stepped back): this far, no line needed.
+        internal const float MoveThereGiveRange = 15f;
+
+        internal static bool CanGive(SurrenderState s, Player by, bool human, out string why, bool debug = false, bool far = false)
         {
             why = null;
             if (s?.Bot == null || s.Dead || !Perception.Alive(s.Bot)) { why = "he's down"; return false; }
             if (s.Phase != Phase.HandsUp) { why = "he isn't holding his hands up"; return false; }
             if (!Perception.Alive(by)) { why = "the one giving it is down"; return false; }
             if (debug) return true;
-            float range = human ? Settings.InteractionRange.Value + 0.5f : Settings.AiOrderRange.Value;
+            float range = far ? MoveThereGiveRange : human ? Settings.InteractionRange.Value + 0.5f : Settings.AiOrderRange.Value;
             Vector3 from = Perception.Eye(by), to = Perception.Chest(s.Bot);
             if (Vector3.Distance(from, to) > range) { why = "out of range"; return false; }
-            if (!Perception.LineClear(from, to)) { why = "no clear line"; return false; }
+            if (!far && !Perception.LineClear(from, to)) { why = "no clear line"; return false; }
             if (!human && s.Custody?.Bot != by) { why = "not his prisoner"; return false; }
             return true;
         }
 
         internal static bool Give(SurrenderState s, OrderKind order, Player by, bool human, out string why, bool debug = false)
         {
-            if (!CanGive(s, by, human, out why, debug))
+            if (!CanGive(s, by, human, out why, debug, far: order == OrderKind.MoveThere))
             {
                 if (human) OrderMenu.Notify($"Too late: {why}", NoteKind.Error);
                 else if (Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"{Restraint.Name(by)}: order {order} to {s?.Name} not given ({why})");
@@ -56,6 +59,13 @@ namespace Mercy
             if (human) MercyPlugin.Try("order speech", () => CommandVoice.Speak(by, order));
             else CaptorVoice.Say(by, CaptorVoice.ForOrder(order));   // queued; the order applies now either way
             Gestures.Cancel(s, "given an order");
+            // 1.1.0: while his hands are on the meds he doesn't walk, turn or move his hands.
+            if (s.Treating && (order == OrderKind.Follow || order == OrderKind.MoveThere || order == OrderKind.TurnAround ||
+                               order == OrderKind.HandsOnHead || order == OrderKind.HandsUp || order == OrderKind.StepBack || order == OrderKind.PatchUp))
+            {
+                if (human) OrderMenu.Notify($"{s.Name} is treating his wounds", NoteKind.Error);
+                return false;
+            }
             if (order != OrderKind.Leave)
             {
                 s.ComplyUntil = Mathf.Max(s.ComplyUntil, Time.time + Settings.OrderCompliance.Value * Dice.Range(0.7f, 1.3f));
@@ -113,6 +123,7 @@ namespace Mercy
                     break;
                 case OrderKind.Follow:
                     s.Order = Order.Follow;
+                    EndStay(s, "told to follow");
                     Facing.Clear(s);   // he walks after you, facing where he goes
                     if (human) OrderMenu.Notify($"{s.Name} follows you, {(s.HandsOnHead ? "hands on his head" : "hands up")}", NoteKind.Success);
                     Answer(s, VoiceEvent.Acknowledge);
@@ -127,6 +138,7 @@ namespace Mercy
                     // the head by default, unless he was told Hands up this surrender.
                     if (Settings.KneelHandsOnHead.Value && !s.HandsOrdered) HandsPose.Set(s, true, "comes with Get down");
                     string note = Kneel.Request(s, by, out bool ok);
+                    if (human && ok) StartStay(s);
                     if (human) OrderMenu.Notify(note, ok ? NoteKind.Success : NoteKind.Error);
                     Answer(s, VoiceEvent.Acknowledge);
                     break;
@@ -165,16 +177,63 @@ namespace Mercy
                 case OrderKind.Stay:
                     // Stops a follow; a man on his knees stays on his knees.
                     if (s.Order != Order.Kneel) s.Order = Order.None;
+                    if (human) StartStay(s);
                     if (human) OrderMenu.Notify(s.Order == Order.Kneel ? $"{s.Name} stays down" : $"{s.Name} stays put", NoteKind.Success);
                     Answer(s, VoiceEvent.Acknowledge);
                     break;
+                case OrderKind.MoveThere:
+                {
+                    // MoveTarget was set by the aim (MoveAim); walking time from the distance.
+                    float d = Perception.Flat(s.Bot.Position, s.MoveTarget);
+                    s.Order = Order.MoveThere;
+                    s.MoveUntil = Time.time + 6f + d / 0.8f;
+                    EndStay(s, "sent elsewhere");
+                    Facing.Clear(s);
+                    if (human) OrderMenu.Notify($"{s.Name} walks there, {(s.HandsOnHead ? "hands on his head" : "hands up")}", NoteKind.Success);
+                    if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: sent to a spot {d:0.0} m away");
+                    Answer(s, VoiceEvent.Acknowledge);
+                    break;
+                }
+                case OrderKind.PatchUp:
+                {
+                    string note = Medic.Request(s, null, false, out bool ok);
+                    if (human) OrderMenu.Notify(note, ok ? NoteKind.Success : NoteKind.Error);
+                    Answer(s, ok ? VoiceEvent.Acknowledge : VoiceEvent.Refuse);
+                    break;
+                }
                 case OrderKind.Leave:
+                    EndStay(s, "let go");
+                    // 1.1.0: a man you treated leaves you be for a while, and you him.
+                    // Begun at the hand-back (SurrenderRegistry.Tick): a held man's pairs end at once (Truce.Tick).
+                    s.TruceWith = human && Medic.Trusts(s) ? by : null;
                     if (human) OrderMenu.Notify($"{s.Name} is let go", NoteKind.Success);
                     s.BeginRetreat(human ? "let go" : $"let go by {Restraint.Name(by)}", emergency: false);
                     Answer(s, VoiceEvent.Released);
                     break;
             }
             return true;
+        }
+
+        // 1.1.0: Stay / Get down from you. Until StayUntil your walking off or going out of his sight
+        // isn't "captor gone" (SurrenderLogic.HandsUp); bold men wait less. Only your orders: a bot
+        // captor's custody has its own rules (Abandonment).
+        internal static void StartStay(SurrenderState s)
+        {
+            float secs = Settings.StayWait.Value * Mathf.Lerp(1.25f, 0.6f, Mathf.Clamp01(s.Nerve)) * (Medic.Trusts(s) ? 1.5f : 1f);
+            if (secs <= 0f) return;
+            s.StayUntil = Time.time + secs;
+            s.StayAt = s.Bot.Position;
+            s.StayReturning = false;
+            if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: waits where he is for up to {secs:0} s (nerve {s.Nerve:0.00})");
+        }
+
+        internal static void EndStay(SurrenderState s, string why)
+        {
+            if (s.StayUntil < 0f) return;
+            bool was = s.Staying;
+            s.StayUntil = -1f;
+            s.StayReturning = false;
+            if (was && Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: stops waiting ({why})");
         }
 
         // His answer, after a short varied delay; never holds up the order itself.

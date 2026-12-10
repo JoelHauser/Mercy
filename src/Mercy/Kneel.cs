@@ -524,7 +524,7 @@ namespace Mercy
             if (s.Phase != Phase.HandsUp) return $"now {s.Phase}";
             if (!Settings.KneelEnabled.Value) { Fallback(s, "kneeling turned off"); return "kneeling turned off"; }
             if (s.KneelFallback != null) return s.KneelFallback;
-            return s.Order == Order.Follow ? "ordered to follow" : "ordered up";
+            return s.Order == Order.Follow ? "ordered to follow" : s.Order == Order.MoveThere ? "ordered to move" : s.Treating ? "treating his wounds" : "ordered up";
         }
 
         // ---- choosing (once per transition, kept until it ends or is interrupted) ----------
@@ -1343,6 +1343,7 @@ namespace Mercy
         {
             KneelStyle st = s.KneelStyle;
             if (!s.KneelBrace || st == null || !st.CanBrace) return 0f;
+            if (s.Treating && s.Treat != TreatStage.Fetch) return 0f;   // 1.1.0: his hands are on the meds
             float t = s.KneelT;
             float w = Ss(st.BraceOutA, st.BraceOutB, t) * (1f - Ss(st.BraceInA, st.BraceInB, t));
             if (w <= 0f) return 0f;

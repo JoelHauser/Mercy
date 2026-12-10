@@ -769,9 +769,11 @@ namespace Mercy
             Player b = s?.Bot;
             if (b == null || s.Dead) return null;
             bool dropping = s.DropPending || s.HandsPending || s.DropQueue.Count > 0;
+            // 1.1.0: treating his wounds in plain view (meds in hand, arms down) is compliance.
+            if (s.Treating && s.Treat != TreatStage.Fetch && !s.DrawPending) return null;
             if (s.DrawPending) { armed = true; return "drawing a weapon"; }
             if (!Arsenal.HandsEmpty(b) && !dropping) { armed = true; return "with a weapon in his hands"; }
-            bool ordered = s.Order == Order.Follow || s.Order == Order.StepBack || s.KneelSpotMoving || s.Turning || (Kneel.Active(s) && !s.KneelUrgent);
+            bool ordered = s.OrderedMove || s.KneelSpotMoving || s.Turning || (Kneel.Active(s) && !s.KneelUrgent);
             Vector3 v = b.Velocity; v.y = 0f;
             if (!ordered && v.sqrMagnitude > 0.6f * 0.6f)
             {

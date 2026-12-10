@@ -298,6 +298,7 @@ namespace Mercy
             if (needsRoom && bot.PoseLevel < 0.85f) { why = "not standing"; return false; }
             if (s.DropPending || s.HandsPending) { why = "hands still busy"; return false; }
             if (s.Order == Order.Follow) { why = "following you"; return false; }
+            if (s.OrderedMove || s.Treating) { why = s.Treating ? "treating his wounds" : "walking where he was told"; return false; }
             Player captor = s.Captor;
             if (!Perception.Alive(captor)) { why = "no captor"; return false; }
             Vector3 look = bot.LookDirection; look.y = 0f;

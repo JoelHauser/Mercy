@@ -110,6 +110,20 @@ namespace Mercy
                 MercyPlugin.Log.LogInfo($"Truce: {s.Name} ({Arsenal.DescribeArmed(man)}) and {names} leave each other be for up to {secs:0} s after the ignored surrender (ends at once if either hits the other)");
         }
 
+        // 1.1.0: one man and one other, both ways (a prisoner you treated and let go, and you).
+        internal static void Between(Player man, Player other, float secs, string why)
+        {
+            if (secs <= 0f || !Perception.Alive(man) || !Perception.Alive(other)) return;
+            float now = Time.time;
+            Add(man, other, now, secs, why);
+            Add(other, man, now, secs, why);
+            Active = Pairs.Count > 0;
+            Hook(man);
+            Hook(other);
+            if (Settings.LogRestraint.Value || Settings.LogEncounter.Value || Settings.LogDecisions.Value)
+                MercyPlugin.Log.LogInfo($"Truce: {Restraint.Name(man)} and {Restraint.Name(other)} leave each other be for up to {secs:0} s ({why}; ends at once if either hits the other)");
+        }
+
         private static void Add(Player holder, Player other, float now, float secs, string why)
         {
             for (int i = 0; i < Pairs.Count; i++)

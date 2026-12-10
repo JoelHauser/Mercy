@@ -17,7 +17,7 @@ namespace Mercy
     {
         public const string PluginGuid = "com.mybutthasarash.mercy";
         public const string PluginName = "Mercy";
-        public const string PluginVersion = "1.0.0";
+        public const string PluginVersion = "1.1.0";
 
         // Brain names, as SAIN lists them: Scavs (Assault, CursAssault) and PMCs
         // (PmcBear, PmcUsec, plus SPT's "PMC").
@@ -102,6 +102,7 @@ namespace Mercy
             _teardown.Add(CometAdapter.Reset);      // 0.31.7: re-resolved by a reloaded assembly
             _teardown.Add(CaptorVoice.Clear);
             _teardown.Add(OrderMenu.ClearNotes);
+            _teardown.Add(MoveAim.Dispose);         // 1.1.0: the Move there dot texture
             _teardown.Add(Runtime.Menu.Reset);      // closes the menu; InputGuard.Reset: nothing blocked
             _teardown.Add(Voice.Reset);
             _teardown.Add(CommandVoice.Reset);
