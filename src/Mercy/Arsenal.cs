@@ -533,7 +533,7 @@ namespace Mercy
             AmmoSeen.Clear();   // 0.24.0
         }
 
-        private static InteractableObject OwnerOfCollider(Collider c)
+        internal static InteractableObject OwnerOfCollider(Collider c)
         {
             int id = c.GetInstanceID();
             // 0.30.1: a cached "no owner" is an answer too. Doors, walls and props on the Interactive

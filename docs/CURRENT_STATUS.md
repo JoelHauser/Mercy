@@ -4,12 +4,13 @@ Update this file at every task boundary (replace, don't append a transcript). Us
 exactly: **implemented** / **build passed** / **simulation passed** / **verified in raid** (log or
 Joel's eyes). Release history lives in `docs/history/`.
 
-Last updated: 2026-11-22 (1.0.0 released on GitHub: 0.31.8 code, version bump only; see docs/history/releases-1.0.md).
+Last updated: 2026-12-09 (1.1.0 all planned items implemented, uncommitted, not installed; see docs/plans/1.1.0.md).
 
 ## State of the code
 
 | Version | Where | Level |
 |---|---|---|
+| 1.1.0 (in progress) | UNCOMMITTED on top of main @ 64226c1; packed (`dist/Mercy-1.1.0.zip`) + installed in H:/SPT4.1.X 2026-12-09 (hash-verified; 1.0.0 DLL + cfg in that session scratchpad `backup-1.0.0`) | build passed (Debug + Release, 0 warnings); none of it run in game. Move there (menu 8 -> MoveAim: dot, F sends, 0/Esc/12 s/15 m cancel; walks hands up, then the Stay window), Patch yourself up (menu 0, Medic.cs: own meds, arms down, SetInHands(Meds, part), hands emptied after), dropped meds (he decides: injury/bleeding/nerve, refusal re-weighed after 20 s), trust (openings x0.6, Stay x1.5, +10 s compliance, truce at hand-back after Let go), Stay/Get down wait window (90 s x nerve), walk back to the Stay spot, openings x0.5 while waiting, Follow 2 m / 0.5 m (cfg version 26 migrates old defaults), catch-up run past 7 m with hands on head, 20 s out of sight while following, menu 4 = Follow me / Stay toggle; not run in game |
 | 1.0.0 | main, tag v1.0.0, GitHub release (Latest) 2026-11-22; packed + installed 2026-11-22 (hash-verified; 0.31.8 DLL + cfg in that session scratchpad `backup-0.31.8`) | 0.31.8 code with the version bumped; 0.31.8 verified in raid (log, 2026-11-22, COMET 1.0.0 on): 8 natural surrenders, 3 bot custodies, 1 clean walk-up (8.5 m), 1 straight-line gun fetch, 0 Mercy/COMET warnings, 0 leaks. Still unseen: the walk-up `stuck (...)` detail (no stall happened) and the fetch detour/door paths |
 | 0.31.8 | main (committed + pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.7 DLL + cfg in that session scratchpad `backup-0.31.7`) | build passed; gun fetch route-length rule, door waits in fetch/keep-away stall clocks, captor walk-up stall diagnostics; COMET recognition checked (no change); not run in game |
 | 0.31.7 | main @ da7051d (pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.6 DLL + cfg in that session scratchpad `backup-0.31.6`) | build passed; COMET 1.0.0 compatibility: CometAdapter keeps COMET movement recovery off bots a Mercy layer drives (lookup replayed on installed COMET.dll); notes releases-0.31.md, docs/engine/integrations.md; verified in raid with COMET 1.0.0 (log, 2026-11-22): COMET escape runs and captor walk-ups uninterrupted, 0 leaks/errors |
@@ -39,30 +40,25 @@ No GitHub release exists for any version. Joel decides commits/pushes.
 
 ## Objective in progress
 
-0.31.0 (installed, unrun): release-quality pass from the 0.30.2 Profile log. Opening frames cost 4-8 ms
-(full cover search to see if "hide" was possible): now an availability check, full search deferred to
-Hiding. Verbose "no surrender check" repeats once a minute per bot per reason (~5,000 lines/raid). F12
-shows 50 settings by default (was 103), no key renamed. Checks: releases-0.31.md "In-raid checks".
-Open: one captor walk-up stuck 2.5 s with the mover idle (recovered on retry, cause unknown).
+1.1.0 (installed 2026-12-09, unrun): everything in docs/plans/1.1.0.md (Stay/Follow fixes, Follow
+closer + catch-up run, Move there, Patch yourself up, dropped meds, trust, menu 8/0). cfg bind 445 -> 453
+(8 keys added; Follow distance 4 -> 2 and slack 1 -> 0.5 migrated; nothing dropped; carry 0 problems).
 
-0.29.0 (installed, unrun): bosses give up only once every guard is confirmed dead (BossSquad), a few
-escalating rolls; Raiders (pmcBot) are their own class with PMC odds, eligible with bosses off (they
-were filed as Boss by the game's isBoss+isFollower table). Labs raid (log): Raider path verified in raid (41 rolls, 1 natural surrender through to hand-back,
-one debug-key prisoner); 0.29.1 fixes the origin last-seen position it exposed. Joel's cfg has `Bosses can surrender` OFF:
-boss behaviour is invisible until he turns it on (restart). In-raid checks: releases-0.29.md.
+In-raid checklist (Log decisions on):
+1. Menu: rows 1-9 + 0 Patch yourself up; 8 Move there; footer "0-9 give".
+2. Stay: Follow me, then 4 (Stay); walk 40 m off / out of sight ~30 s: he waits. Same after Get down.
+   Pushed > 1.5 m off his spot: walks back.
+3. Follow: ~2 m behind; sprint 15 m+: he runs, hands on head, back to a walk when close; corners/doors.
+4. Move there: 8 -> dot (pale valid, red + reason); F sends; he walks hands up, then waits; cancel by
+   0 / Esc / 12 s / > 15 m; F still opens doors after. Dot on the ground with upscalers?
+5. Patch yourself up (wounded bot with meds): arms down, game meds animation, hands emptied, arms up;
+   NO gun drawn after; standing and kneeling; greyed "Nothing to treat" / "No meds for it"; guards calm.
+6. Dropped meds (you within 5 m, meds within 3.5 m): takes them (walk, pick-up, use) or refuses, re-weighed
+   after 20 s; meds already lying there ignored.
+7. Trust: openings log "treated by you x0.60"; Let go -> ~120 s truce.
+8. No Mercy errors; no "in his hands with no draw of ours" warnings.
 
-Earlier (0.28.x):
-
-Performance + release pass driven by raid logs (notes: docs/history/releases-0.28.md, 0.28.1-0.28.6).
-Verified in raid (log level, five raids on 0.28.1-0.28.5): ~40 natural surrenders, cfg migration, our
-cost ~0.05-0.15% of frame time, heap flat, tracked state bounded; on 0.28.4/0.28.5: 0 restraint leaks,
-burst guard stopped one burst, opening hides reach cover (2/2), surrender frame ~2.5 ms with the
-captor decision deferred, shooter named on hits.
-0.28.6 (installed, unrun): a captor who can't see his prisoner retries the walk-up after 2 s (was 8 s:
-oGRiZe lost Кот), stuck walk-ups logged with layer/mover/speed, log double space.
-Joel ended live testing 2026-11-21 after one 0.28.6 surrender (refused + killed as decided, 0 warnings). Still unseen in raid: the 2 s blind-captor retry and the stuck walk-up details. Next (when convenient): a raid with a bot-custody surrender (captor keeps his man; any `stops walking up ... stuck`
-detail). Open for Joel: "lull" rule for surrenders mid close-range firefight; Verbose logs off;
-release when he asks (committed + pushed a6c0d2f/e1efe57).
+Earlier objectives (0.28-0.31) are in docs/history/releases-0.28.md .. releases-0.31.md.
 
 ## What the 0.25.0 raid log showed (verified in raid, log level)
 
@@ -127,8 +123,7 @@ Older, still open:
 
 ## Next steps
 
-0. Joel looks at the laced hands (0.27.0) from behind and the side; screenshot if anything clips.
-1. Joel runs a raid with 0.26.0: a bot-captor scenario that leaves the gun, a let-go, and hands behind
-   the head (screenshots from behind and the side); sends LogOutput.log.
-2. Read the `hand-off timeline` lines first: the longest step names where any remaining delay is.
-3. If fine: a GitHub release only when Joel asks (none exists for any version).
+1. Joel runs the 1.1.0 checklist above and sends LogOutput.log (or what looked wrong).
+2. Fix what the raid shows; open questions: the meds animation with the arms-up pose off, whether a
+   finished MedsController stays in his hands, the catch-up run's look, the dot with upscalers.
+3. Release 1.1.0 when Joel asks (notes in docs/history/releases-1.1.md, MOD-PAGE already updated).

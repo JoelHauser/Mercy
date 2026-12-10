@@ -10,7 +10,7 @@ It works both ways: bots take prisoners too, from you and from each other.
 
 - **Surrender is rare and earned.** A bot weighs his wounds, rounds cracking past him, an empty magazine, being outnumbered and a squad that is down or gone. His nerve matters, and with SAIN so does his personality. A cornered Scav gives up far sooner than a PMC.
 - **Only the weapon in his hands goes down.** Anything slung or holstered stays on him until someone tells him otherwise.
-- **Orders.** Look at a held bot up close and give orders: drop weapons, drop kit, armour off, get down on his knees and stand up, hands on head and hands up, turn around, stay, follow me, let go. He may quietly keep a sidearm or knife.
+- **Orders.** Look at a held bot up close and give orders: drop weapons, drop kit, armour off, get down on his knees and stand up, hands on head and hands up, turn around, follow me / stay, move there, let go, patch yourself up. Meds you drop near him he may take and use. He may quietly keep a sidearm or knife.
 - **Openings.** Look away, reload, holster or turn your back, and he notices a moment later. He draws what he kept (slung gun first, then sidearm, his knife only with no gun), runs, or slips into cover.
 - **Escape and rearm.** Walk away and he gets clear once he is sure you are gone, keeps away from whoever held him, comes back for his gun when it is safe, picks up another one, or hides.
 - **Bots take prisoners.** A bot a man gives up to decides for himself: take him prisoner, spare him, ignore him, or keep fighting. A captor gives orders, collects the gear he wants, and ends it his own way; his squad holds fire at that man and one squadmate may cover him. Not every captor is merciful.
@@ -33,7 +33,8 @@ Extract the zip into your SPT folder, so that `Mercy.dll` ends up in `BepInEx/pl
 |---|---|
 | `/` | Open the order menu while looking at a held bot up close; press again to give the highlighted order |
 | `F` (your Interact key) | The same, within order range; the press never also opens a door or picks something up |
-| `1`-`9` | Give that numbered order while the menu is open; `0` closes it. Your hotbar ignores these keys meanwhile |
+| `0`-`9` | Give that numbered order while the menu is open. Your hotbar ignores these keys meanwhile |
+| `F` | After Move there: send him to the spot you're looking at (`0` or `Esc` cancels) |
 | Mouse wheel, `.` / `=` | Move the highlight |
 
 Keys can be rebound in F12 > Mercy > 5. Commands and dialogue.

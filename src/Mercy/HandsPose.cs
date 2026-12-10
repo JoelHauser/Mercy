@@ -59,7 +59,8 @@ namespace Mercy
         internal static void Update(SurrenderState s, float dt)
         {
             if (s.Dead || s.Bot == null) return;
-            bool want = s.HandsOnHead && s.Phase == Phase.HandsUp && HandsFree(s);
+            // 1.1.0: running to catch up while following: hands on his head, whatever he was told.
+            bool want = (s.HandsOnHead || (s.FollowCatchUp && s.Order == Order.Follow)) && s.Phase == Phase.HandsUp && HandsFree(s);
             float secs = Mathf.Max(0.05f, Settings.HandsOnHeadSeconds.Value);
             // 0.22.0: out of the hold-up (fire, an escape, a draw) the hands leave his head promptly.
             if (s.Phase != Phase.HandsUp) secs = Mathf.Min(secs, 0.35f);

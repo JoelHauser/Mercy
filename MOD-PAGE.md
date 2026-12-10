@@ -53,7 +53,7 @@
 
 - **Surrender is rare, and earned.** A bot weighs his own fight: his wounds, rounds cracking past his head, an empty magazine, being outnumbered, a squad that is down or gone. His nerve matters, and with SAIN so does his personality. A cornered Scav folds long before a PMC does, and a GigaChad holds out longest of all.
 - **Only the gun in his hands goes down.** Whatever is slung or holstered stays on him until someone makes him drop it.
-- **He takes orders.** On your knees. Hands on your head. Turn around. Drop your kit. Armour off. Follow me. He does it with the game's own animations and voice lines: kneels, laces his fingers behind his head, answers, pleads, mutters under his breath.
+- **He takes orders.** On your knees. Hands on your head. Turn around. Drop your kit. Armour off. Follow me. Move there. Patch yourself up. He does it with the game's own animations and voice lines: kneels, laces his fingers behind his head, answers, pleads, mutters under his breath.
 - **He doesn't always comply.** Told to drop his weapons, he may keep a pistol back. The bold ones will flip you off with one hand while the other stays up.
 - **He reads the room.** A warning shot past his ear freezes him. Look away, reload or holster, and he notices a moment later, the way a person would.
 - **He takes his chance.** Give him an opening and he weighs it: the gun at his feet, the one still on him, how far you are, his legs, a way out. He might scramble for it, draw, bolt, or slip quietly into cover.
@@ -107,10 +107,13 @@ Unzip into your SPT folder, so `Mercy.dll` lands in `BepInEx\plugins`. Client on
 |---|---|
 | `/` | Opens the order menu while you look at a held bot up close; press again to give the highlighted order |
 | `F` (your Interact key) | The same, within order range. The press never also opens a door or picks something up |
-| `1`-`9` | Gives that numbered order while the menu is open; `0` closes it. Your hotbar ignores these keys meanwhile |
+| `0`-`9` | Gives that numbered order while the menu is open. Your hotbar ignores these keys meanwhile |
+| `F` | After **Move there**: sends him to the spot you're looking at (`0` or `Esc` cancels) |
 | Mouse wheel, `.` / `=` | Moves the highlight |
 
-The orders: **Drop weapons, Drop kit, Armour off, Get down, Stand up, Hands on head, Hands up, Turn around, Stay, Follow me, Let go.**
+The orders: **Drop weapons, Drop kit, Armour off, Follow me / Stay, Get down, Stand up, Hands on head, Hands up, Turn around, Move there, Let go, Patch yourself up.**
+
+Drop meds near a wounded prisoner and he may pick them up and use them. A man you treated trusts you more.
 
 Every key can be rebound in F12 under **5. Commands and dialogue**.
 

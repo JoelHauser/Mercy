@@ -61,7 +61,7 @@ Pose: ArmPosePatch (postfix Player.VisualPass) -> Kneel.ApplyBody, Presence.Appl
   `Ignore`, `ForceIgnore` (debug key); the prisoner side is `SurrenderState.IgnoredBy`/`Ignored`,
   `SurrenderLogic.Abandonment` (ignored cue, `ObserverCovers`), `LeftDecide` -> `IgnoredRecover`.
 - `Truce.cs` (0.28.0): (holder, other) hold-fire pairs after an ignored surrender, both ways, started
-  at the hand-back (`Truce.Begin`), ended by a hit between them, a re-hold or the time; read by the same
+  at the hand-back (`Truce.Begin`; 1.1.0 `Truce.Between` for a treated man you let go, `SurrenderState.TruceWith`), ended by a hit between them, a re-hold or the time; read by the same
   patches as restraint (GoalEnemy, ShootData, trigger, SAIN filter) via `Truce.Active`/`Blocks`.
 - `Encounter.cs`: endings (`WrapUp`, `WalkAway`), no-recapture memory (`Remember`, `Recently`,
   `EndedBy`), speech floor (`MaySay`, `FloorFree`, `TookFloor`), `AssessFactor`.
@@ -109,6 +109,11 @@ Pose: ArmPosePatch (postfix Player.VisualPass) -> Kneel.ApplyBody, Presence.Appl
 **Player input and UI**
 - `OrderMenu.cs` (menu state, `LookedAt`, `Validate`, `HandleInput`, `Submit`, IMGUI view),
   `InputGuard.cs` (`DispatchInputPatch`, `Claim`, `ClaimInteract`, latches), `Scenarios/ScenarioUi.cs`.
+- 1.1.0: `MoveAim.cs` (Move there aim mode: `Begin`, `Update`, `Aim` ray + NavMesh + `Perception.Reachable`,
+  `Draw` dot; driven from `OrderMenu.Update`/`OnGUI`), `Medic.cs` (Patch yourself up `Request`, stages in
+  `Update` (Fetch/Taking/Lowering/Applying/Stowing), dropped meds `LookForMeds`/`Decide`/`PickUp`, `Trusts`).
+  Layer side: `SurrenderLogic.FetchMeds`, `StayPut` (Stay walk-back), `Follow` (catch-up), `Order.MoveThere`
+  in `HandsUp`; Stay window `Orders.StartStay`/`EndStay` (`SurrenderState.StayUntil`).
 
 **Debug scenarios and diagnostics** (`Scenarios/`)
 - `Scenarios.cs` (lifecycle, timeline listener), `ScenarioPresets.cs` (presets + params),

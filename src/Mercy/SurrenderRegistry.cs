@@ -19,6 +19,7 @@ namespace Mercy
         internal float SquadLossTime = -1000f;
         internal int LastBlockGate = -1;        // 0.31.0: Verbose "no surrender check" dedupe (NaturalSurrender.LogBlock)
         internal float LastBlockLogAt = -1000f;
+        internal bool TreatedByYou;             // 1.1.0: treated with your meds this raid (Medic.Trusts)
 
         // 0.29.0, bosses only (BossSquad.cs): everyone ever seen in his squad this raid (ids and
         // players, parallel; null until his first check), and his last-survivor rolls (a few per
@@ -666,6 +667,7 @@ namespace Mercy
                         MercyPlugin.Log.LogInfo($"{s.Name}: his resistance shows ({Reactions.Shows(s) ?? "time"}) {Time.time - s.ArmedPendingSince:0.00} s after he decided; the bots around him react to it now");
                     try { Restraint.OnArmed(s, what); } catch (System.Exception e) { MercyPlugin.Report("restraint armed", e); }
                 }
+                try { Medic.Update(s); } catch (System.Exception e) { MercyPlugin.Report("treatment", e); }
                 try { Kneel.Update(s, dt); } catch (System.Exception e) { MercyPlugin.Report("kneel", e); }
                 try { HandsPose.Update(s, dt); Facing.Update(s, dt); } catch (System.Exception e) { MercyPlugin.Report("hands and facing", e); }
                 try { Presence.Update(s, dt); } catch (System.Exception e) { MercyPlugin.Report("presence", e); }
@@ -751,6 +753,8 @@ namespace Mercy
                 // 0.28.0: ignored by the bot he gave up to: he and that bot (and its squad) leave
                 // each other be for a while, armed or not (Truce), before the decisions below go.
                 if (alive && s.Ignored) { try { Truce.Begin(s); } catch (System.Exception e) { MercyPlugin.Report("truce", e); } }
+                // 1.1.0: let go by you after you treated him (Orders, Leave): he and you leave each other be.
+                if (alive && s.TruceWith != null && s.Phase == Phase.Released) { try { Truce.Between(p, s.TruceWith, Settings.TreatedTruce.Value, "you treated him and let him go"); } catch (System.Exception e) { MercyPlugin.Report("truce", e); } }
                 if (alive && s.Phase == Phase.Released) Restraint.Detach(s, s.HandBackWhy ?? "free");
                 else Restraint.ForgetPrisoner(p);
                 States.Remove(p);

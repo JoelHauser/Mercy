@@ -307,7 +307,7 @@ namespace Mercy
                 p.Glance = GlanceKind.Captor;
                 p.NextGlanceAt = Mathf.Max(p.NextGlanceAt, now + Dice.Range(0.8f, 1.6f));
             }
-            bool settled = s.Gesture == GestureKind.None && !s.Moving && s.Order != Order.Follow &&
+            bool settled = s.Gesture == GestureKind.None && !s.Moving && !s.OrderedMove && !s.Treating &&
                            (s.Kneel == KneelPhase.Standing || s.Kneel == KneelPhase.Down) && Flinch(s) < 0.05f &&
                            s.ArmsUp && s.Progress >= 1f && !s.DropPending;
             if (!settled)

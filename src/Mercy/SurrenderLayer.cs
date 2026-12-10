@@ -326,7 +326,11 @@ namespace Mercy
             Player captor = s.Captor;
             bool captorAlive = Perception.Alive(captor);
 
-            switch (s.Order)
+            // 1.1.0: going for meds you dropped, or treating his wounds (Medic): he stays put
+            // while his hands are on the meds (a kneeling man keeps kneeling).
+            if (s.Treat == TreatStage.Fetch) FetchMeds(s);
+            else if (s.Treating && s.Order != Order.Kneel) { if (s.StayReturning) { s.StayReturning = false; } Hold(Settings.Stance.Value); }
+            else switch (s.Order)
             {
                 // Kneeling (Kneel.cs) owns the pose while it runs; its fallback (logged) is the
                 // crouch with hands up that 0.10.0 and earlier used for this order.
@@ -353,7 +357,22 @@ namespace Mercy
                     }
                     else BotOwner.SetTargetMoveSpeed(0.5f);
                     break;
-                default: Hold(Settings.Stance.Value); break;
+                // 1.1.0: Move there: to the spot you pointed at, hands up, at a walk; then he waits there.
+                case Order.MoveThere:
+                    if (Time.time > s.MoveUntil || Arrived(s.MoveTarget, 0.5f) || !MoveTo(s, s.MoveTarget, sprint: false))
+                    {
+                        bool there = Arrived(s.MoveTarget, 1f);
+                        StopMoving();
+                        s.Order = Order.None;
+                        if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: {(there ? "got to" : "stopped short of")} the spot you sent him to ({Perception.Flat(Me.Position, s.MoveTarget):0.0} m off)");
+                        if (s.OrderByHuman) { Orders.StartStay(s); if (!there) OrderMenu.Notify($"{s.Name} couldn't get all the way there", NoteKind.Error); }
+                        Hold(Settings.Stance.Value);
+                    }
+                    else BotOwner.SetTargetMoveSpeed(0.7f);
+                    break;
+                default:
+                    if (!StayPut(s)) Hold(Settings.Stance.Value);
+                    break;
             }
             // He faces the captor he sees; otherwise where he last knew him to be. Not while any
             // part of a kneel is on: turning the body would slide his knees over the ground.
@@ -503,6 +522,16 @@ namespace Mercy
             }
             s.CaptorInView = inView;
             string gone = null;
+            // 1.1.0: told to Stay / Get down, he waits for you a while (Orders.StartStay); following,
+            // he is with you whatever the distance and gives you longer out of his sight.
+            bool staying = s.Staying && captorAlive && !captor.IsAI;
+            bool following = s.Order == Order.Follow || s.Order == Order.MoveThere;   // walking where you sent him counts too
+            if (s.StayUntil >= 0f && !s.Staying)
+            {
+                s.StayUntil = -1f;
+                if (captorAlive) s.ClosestDist = dist;   // walking away is measured from where you are now
+                if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: done waiting for you ({dist:0} m{(seen ? "" : ", out of sight")})");
+            }
             if (!captorAlive) gone = "captor is dead";
             else if (seen)
             {
@@ -519,7 +548,8 @@ namespace Mercy
                 // Leaving is walking away from where he was, not being far: a surrender made at
                 // 150 m is not cancelled for being at 150 m (0.9.0; the old rule was a flat 25 m).
                 float walkAway = Mathf.Max(Settings.LeaveDistance.Value, s.ClosestDist + Settings.WalkAwayMargin.Value);
-                if (dist > walkAway) gone = $"captor walked away ({dist:0} m, closest {s.ClosestDist:0} m)";
+                if (staying || following) s.ClosestDist = Mathf.Min(s.ClosestDist, dist);
+                else if (dist > walkAway) gone = $"captor walked away ({dist:0} m, closest {s.ClosestDist:0} m)";
             }
             else
             {
@@ -527,7 +557,9 @@ namespace Mercy
                 // An unanswered surrender to a man he can't see (pinned behind cover, an unseen
                 // shooter) stands a little longer, so it can be seen; the offer timer still ends it.
                 float hiddenLimit = s.Accepted ? Settings.LeaveSeconds.Value : 2.5f * Settings.LeaveSeconds.Value;
-                if (now - s.CaptorHiddenSince > hiddenLimit) gone = $"captor out of sight {hiddenLimit:0} s";
+                if (following) hiddenLimit = Mathf.Max(hiddenLimit, FollowOutOfSight);
+                if (staying) { }
+                else if (now - s.CaptorHiddenSince > hiddenLimit) gone = $"captor out of sight {hiddenLimit:0} s";
             }
             // 0.23.0: left by a bot captor (custody over, the captor alive): his own assessment of
             // what he can see (Abandonment), never the captor's decision; it replaces the 0.22
@@ -558,6 +590,9 @@ namespace Mercy
                 s.LeaveAt = -1f;
                 if (Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"{s.Name}: you came back before he reacted ({s.LeaveWhy})");
             }
+
+            // 1.1.0: meds you dropped for him (Medic): he decides himself.
+            if (s.Custody == null) Medic.LookForMeds(s, captorAlive ? captor : null, dist);
 
             // Is he covered? A change reaches his decisions after his reaction time.
             bool debugOpening = now < s.DebugOpeningUntil;
@@ -640,15 +675,17 @@ namespace Mercy
             float fire = Mathf.Clamp01(Suppression.Decayed(SurrenderRegistry.HistoryOf(Me), now) / Mathf.Max(1f, Settings.SustainedFireEvents.Value));
             float fireK = 1f - 0.4f * fire;
             float pickK = PickupWindow(s, captor, out string pickWhy);
+            // 1.1.0: told to wait for you, he mostly does; treated with your meds, he trusts you more.
+            float stayK = (s.Staying ? 0.5f : 1f) * (Medic.Trusts(s) ? 0.6f : 1f);
             float chance = Mathf.Clamp01(Settings.BreakChance.Value * nerveScale * s.OpeningStrength *
-                                         (1f + Settings.OpportunityBoost.Value * scramble) * squad * hurt * closeK * poseK * fireK * pickK);
+                                         (1f + Settings.OpportunityBoost.Value * scramble) * squad * hurt * closeK * poseK * fireK * pickK * stayK);
             float roll = Dice.Value;
             bool acts = roll < chance;
             string why = $"{s.OpeningKind} for {now - s.OpenSince:0.0} s";
             if (Settings.VerboseLogs.Value || debug || Settings.LogDecisions.Value)
                 MercyPlugin.Log.LogInfo($"{s.Name}: opening ({why}, {dist:0.0} m{(debug ? ", debug" : "")}): nerve {s.Nerve:0.00}, " +
                     $"opening x{s.OpeningStrength:0.00}, own gun {scramble:0.00} ({scrambleWhy}), squad x{squad:0.00} ({allies} near), hurt x{hurt:0.00}, " +
-                    $"range x{closeK:0.00} ({closeWhy}), posture x{poseK:0.00} ({poseWhy}), fire x{fireK:0.00}{(pickWhy != null ? $", pick-up window x{pickK:0.00} ({pickWhy})" : "")}; " +
+                    $"range x{closeK:0.00} ({closeWhy}), posture x{poseK:0.00} ({poseWhy}), fire x{fireK:0.00}{(pickWhy != null ? $", pick-up window x{pickK:0.00} ({pickWhy})" : "")}{(s.Staying ? ", told to stay x0.50" : "")}{(Medic.Trusts(s) ? ", treated by you x0.60" : "")}; " +
                     $"chance {chance:0.00}, roll {roll:0.00} -> {(acts ? "acts" : "keeps still")}");
             if (!acts) return;
             TakeOpening(s, captor, dist, scramble, scrambleWhy, allies, why);
@@ -1833,12 +1870,23 @@ namespace Mercy
         private static Vector3 ThreatEye(SurrenderState s, Player c) =>
             s.CaptorSeen && Perception.Alive(c) ? Perception.Eye(c) : s.CaptorLastSeen + Vector3.up * 1.5f;
 
+        // 1.1.0: out of his sight this long while following before he counts you gone (not 6 s).
+        private const float FollowOutOfSight = 20f;
+
         private void Follow(SurrenderState s, Player captor)
         {
             Vector3 to = captor.Position - Me.Position;
             to.y = 0f;
             float d = to.magnitude;
             float want = Settings.FollowDistance.Value;
+            // 1.1.0: fallen behind (you ran): he runs to catch up, back to a walk once close.
+            bool catchUp = s.FollowCatchUp ? d > want + 2f : d > Mathf.Max(Settings.FollowCatchUp.Value, want + 3f);
+            if (catchUp != s.FollowCatchUp)
+            {
+                s.FollowCatchUp = catchUp;
+                if (!catchUp) BotOwner.Sprint(false);
+                if (Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"{s.Name}: {(catchUp ? "runs to catch up" : "walks again")} ({d:0.0} m behind)");
+            }
             if (d <= want + Settings.FollowTolerance.Value)
             {
                 Hold(Settings.Stance.Value);
@@ -1847,11 +1895,55 @@ namespace Mercy
             Vector3 point = captor.Position - to.normalized * want;
             // No path (MoveTo false): stand and try again in a second, never a path solve per frame.
             if (Time.time < s.FollowRetryAt) { Hold(Settings.Stance.Value); return; }
-            if (!MoveTo(s, point, sprint: false))
+            if (!MoveTo(s, point, sprint: s.FollowCatchUp))
             {
                 s.FollowRetryAt = Time.time + 1f;
                 Hold(Settings.Stance.Value);
             }
+        }
+
+        // 1.1.0: waiting where you told him: pushed (or shuffled) off the spot, he walks back to it,
+        // hands up. False when there's nothing to do (the caller holds him).
+        private bool StayPut(SurrenderState s)
+        {
+            if (!s.Staying || s.Turning || s.DropPending || s.DropQueue.Count > 0 || Kneel.Active(s))
+            {
+                if (s.StayReturning) { s.StayReturning = false; StopMoving(); }
+                return false;
+            }
+            if (!s.StayReturning)
+            {
+                if (Arrived(s.StayAt, StayDrift)) return false;
+                s.StayReturning = true;
+                if (Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"{s.Name}: off the spot he was told to stay on, walks back");
+            }
+            if (Arrived(s.StayAt, 0.4f) || !MoveTo(s, s.StayAt, sprint: false))
+            {
+                s.StayReturning = false;
+                StopMoving();
+                return false;
+            }
+            BotOwner.SetTargetMoveSpeed(0.5f);
+            return true;
+        }
+
+        private const float StayDrift = 1.5f;
+
+        // 1.1.0: to the meds you dropped (Medic.Decide), hands up, at a walk; standing by them, the
+        // pick-up and the treatment (Medic.PickUp).
+        private void FetchMeds(SurrenderState s)
+        {
+            if (Time.time > s.TreatUntil) { StopMoving(); Medic.Abort(s, "took too long to get to the meds"); Hold(Settings.Stance.Value); return; }
+            if (Arrived(s.MedsAt, 0.9f))
+            {
+                StopMoving();
+                if (s.Staying) s.StayAt = Me.Position;   // he waits here now, not back where he was
+                Hold(Settings.Stance.Value);
+                if (!Kneel.Posing(s)) Medic.PickUp(s);
+                return;
+            }
+            if (!MoveTo(s, s.MedsAt, sprint: false)) { StopMoving(); Medic.Abort(s, "no way to the meds"); Hold(Settings.Stance.Value); return; }
+            BotOwner.SetTargetMoveSpeed(0.6f);
         }
 
         // One item at a time, in order; a report once the last one should have landed.

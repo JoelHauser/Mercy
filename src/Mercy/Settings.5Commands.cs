@@ -38,6 +38,14 @@ namespace Mercy
         internal static ConfigEntry<float> InteractionRange;
         internal static ConfigEntry<float> FollowDistance;
         internal static ConfigEntry<float> FollowTolerance;
+        internal static ConfigEntry<float> FollowCatchUp;
+        internal static ConfigEntry<float> StayWait;
+        internal static ConfigEntry<bool> MoveThereOrder;
+        internal static ConfigEntry<float> MoveThereRange;
+        internal static ConfigEntry<bool> PatchUpOrder;
+        internal static ConfigEntry<bool> TakeDroppedMeds;
+        internal static ConfigEntry<bool> TreatedTrust;
+        internal static ConfigEntry<float> TreatedTruce;
         internal static ConfigEntry<float> DropItemDelay;
         internal static ConfigEntry<bool> KneelHandsOnHead;
         internal static ConfigEntry<bool> TurnFromKneeling;
@@ -104,6 +112,16 @@ namespace Mercy
                 Text("The menu offers the order to drop his armour.", true));
             FollowOrder = c.Bind(S5, "Follow order", true,
                 Text("The menu offers Follow me.", true));
+            StayWait = c.Bind(S5, "Stay: waits for you (s)", 90f,
+                Range("After Stay or Get down he waits this long even if you walk off or out of his sight (bold men a little less). Then the usual rules apply.", 0f, 600f, true));
+            MoveThereOrder = c.Bind(S5, "Move there order", true,
+                Text("The menu offers Move there (8): aim at a spot, press the interact key, and he walks there hands up and waits.", true));
+            PatchUpOrder = c.Bind(S5, "Patch yourself up order", true,
+                Text("The menu offers Patch yourself up (0): he treats his worst wound with his own meds, arms down while he does.", true));
+            TakeDroppedMeds = c.Bind(S5, "Prisoners take meds you drop", true,
+                Text("Meds you drop near a prisoner: he decides himself whether to pick them up and use them (more likely the worse he's hurt).", true));
+            TreatedTrust = c.Bind(S5, "Treated prisoners trust you", true,
+                Text("A man treated with your meds tries less to escape, waits longer when told to stay, and leaves you be for a while after you let him go.", true));
             PartialCompliance = c.Bind(S5, "Prisoners may keep a weapon", true,
                 Text("Drop your weapons covers every gun and his knife. Each time he decides whether to give up all of them or quietly keep one (a sidearm or knife first). Off: he always drops everything.", true));
             BotVoice = c.Bind(S5, "Bot voice lines", true,
@@ -120,10 +138,16 @@ namespace Mercy
                 Text("Your character says a matching line when you give an order from the menu. Never counts as a Stop demand.", false));
             InteractionRange = c.Bind(S5, "Order range (m)", 3f,
                 Range("How close you must be to give orders.", 1f, 8f, true));
-            FollowDistance = c.Bind(S5, "Follow distance (m)", 4f,
+            FollowDistance = c.Bind(S5, "Follow distance (m)", 2f,
                 Range("How far behind you a following prisoner walks.", 1f, 15f, true));
-            FollowTolerance = c.Bind(S5, "Follow slack (m)", 1f,
+            FollowTolerance = c.Bind(S5, "Follow slack (m)", 0.5f,
                 Range("How far you can move before he walks after you.", 0.25f, 5f, true));
+            FollowCatchUp = c.Bind(S5, "Follow catch-up beyond (m)", 7f,
+                Range("Farther behind you than this, a following prisoner runs to catch up, hands on his head. He walks again once he is close.", 3f, 30f, true));
+            MoveThereRange = c.Bind(S5, "Move there range (m)", 30f,
+                Range("How far from him the spot for Move there may be.", 5f, 60f, true));
+            TreatedTruce = c.Bind(S5, "Treated: truce after release (s)", 120f,
+                Range("After you let go a man you treated, he and you don't fire at each other for this long. Ends at once if either hits the other. 0: no truce.", 0f, 600f, true));
             DropItemDelay = c.Bind(S5, "Time per dropped item (s)", 0.4f,
                 Range("How long each item takes when he drops his kit.", 0.1f, 3f, true));
             KneelHandsOnHead = c.Bind(S5, "Get down puts hands on head", true,
