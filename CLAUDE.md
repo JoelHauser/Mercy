@@ -19,10 +19,10 @@ game and sends LogOutput.log and screenshots.
 3. Engine facts: [docs/engine/](docs/engine/README.md). Build/checks:
    [docs/testing/build-and-checks.md](docs/testing/build-and-checks.md). In-raid checks and log
    reading: [docs/testing/in-raid-regression.md](docs/testing/in-raid-regression.md).
-4. Next version: [docs/plans/1.1.0.md](docs/plans/1.1.0.md) (heal the prisoner, meds you drop, follow
-   closer, Move there, Stay/Follow fixes, new menu layout). All of it implemented 2026-12-09 as 1.1.0
-   (build passed, installed in H:\SPT4.1.X, not yet run in game; not released). Next: Joel's test raid
-   against the checklist in CURRENT_STATUS, then fixes, then the release.
+4. **Leaving off (2026-12-11)**: 1.1.0 + allies ([docs/plans/1.2.0-allies.md](docs/plans/1.2.0-allies.md),
+   built into 1.1.0 by Joel's call) committed; Joel tests in **H:\SPT4.1.X FIKA**. Open problem: debug
+   scenario spawns stall (bots stuck loading gear models; proven not Mercy's code). Full notes and the
+   next steps in docs/CURRENT_STATUS.md "Objective in progress". 1.1.0 plan: [docs/plans/1.1.0.md](docs/plans/1.1.0.md).
 5. History (release notes, investigations, old test plans; some statements superseded):
    `docs/history/releases-*.md`. Open only when you need why something is the way it is
    (search it for the symbol or version; don't read it whole).

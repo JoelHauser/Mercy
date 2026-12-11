@@ -135,6 +135,7 @@ namespace Mercy
             FireBreak.Clear();      // 0.21.0: captors' hit hooks, queued fire
             ReleaseWatch.Clear();
             Escape.Clear();         // 0.24.0
+            Allies.Clear();         // allies (2026-12-10)
             WeaponState.Clear();    // 0.24.0
             UnhookAll();
             States.Clear();
@@ -604,6 +605,7 @@ namespace Mercy
             // queued incoming fire is acted on (FireBreak) before anything reads the phases.
             ReleaseWatch.Tick();
             Escape.Tick();          // 0.24.0: the capture remembered after a release, keep-away legs
+            Allies.Tick();          // allies: membership, defending you, betrayal
             if (States.Count == 0) { FireBreak.Idle(); return; }
             FireBreak.Tick();
             Finished.Clear();
@@ -754,7 +756,19 @@ namespace Mercy
                 // each other be for a while, armed or not (Truce), before the decisions below go.
                 if (alive && s.Ignored) { try { Truce.Begin(s); } catch (System.Exception e) { MercyPlugin.Report("truce", e); } }
                 // 1.1.0: let go by you after you treated him (Orders, Leave): he and you leave each other be.
-                if (alive && s.TruceWith != null && s.Phase == Phase.Released) { try { Truce.Between(p, s.TruceWith, Settings.TreatedTruce.Value, "you treated him and let him go"); } catch (System.Exception e) { MercyPlugin.Report("truce", e); } }
+                // Joel 2026-12-10: friendly (notified), his whole squad with him, for the rest of the raid by
+                // default; whatever phase he's handed back in (he may calmly pick his own gun back up).
+                if (alive && s.TruceWith != null)
+                {
+                    try
+                    {
+                        if (Settings.TreatedFriendly.Value) Truce.Friendly(p, s.TruceWith, 0f, "you treated him and let him go");
+                        else if (Settings.TreatedTruce.Value > 0f) Truce.Friendly(p, s.TruceWith, Settings.TreatedTruce.Value, "you treated him and let him go");
+                    }
+                    catch (System.Exception e) { MercyPlugin.Report("truce", e); }
+                }
+                // Allies: a friendly man (or a held squadmate of one) goes with you from here.
+                if (alive) { try { Allies.OnHandBack(p); } catch (System.Exception e) { MercyPlugin.Report("ally join", e); } }
                 if (alive && s.Phase == Phase.Released) Restraint.Detach(s, s.HandBackWhy ?? "free");
                 else Restraint.ForgetPrisoner(p);
                 States.Remove(p);
@@ -856,6 +870,7 @@ namespace Mercy
             FireBreak.Clear();      // 0.21.0: captors' hit hooks off (an old assembly's handler must not stay on a Player)
             ReleaseWatch.Clear();
             Escape.Clear();         // 0.24.0: keep-away layer inert (BigBrain can't unregister it)
+            Allies.Clear();         // ally layer inert likewise
             WeaponState.Clear();    // 0.24.0: both weapon-state patches step aside (unpatched too)
             UnhookAll();
             Restraint.Clear();

@@ -86,11 +86,18 @@ namespace Mercy
             // 0.16.0: debug scenarios hold their bots until all are ready (inert for every other
             // bot: active only for a bot in ScenarioStaging.Held). Above the surrender layer.
             ScenarioStaging.RegisterLayers(Brains, Mathf.Min(200, Settings.LayerPriority.Value + 3));
+            // Allies (2026-12-10): above SAIN's combat layers and ORBIT, below avoid-threat (80) and
+            // every other layer of ours. Inert unless Allies has this bot (and no fight on).
+            int ally = Mathf.Clamp(Settings.AllyPriority.Value, 1, Mathf.Min(79, Settings.CaptorPriority.Value - 1));
+            Allies.RegisterLayers(Brains, ally);
+            if (BossLayersRegistered) Allies.RegisterLayers(BossBrains, ally);
             _teardown.Add(ScenarioStaging.Clear);
             _teardown.Add(LootingBotsAdapter.Reset);
             _teardown.Add(SurrenderRegistry.Clear);
             // 0.29.0: confirmed deaths for the boss last-survivor rule (fires on death only, not despawn).
             EFT.Player.OnPlayerDeadStatic += BossSquad.OnDeath;
+            EFT.Player.OnPlayerDeadStatic += Truce.OnDeath;   // allies: a kill turns his whole squad
+            _teardown.Add(() => EFT.Player.OnPlayerDeadStatic -= Truce.OnDeath);
             _teardown.Add(() => EFT.Player.OnPlayerDeadStatic -= BossSquad.OnDeath);
             _teardown.Add(BossSquad.Clear);
             // 0.20.1: the loot lookup cache holds scene objects and items; a hot-reloaded assembly

@@ -44,6 +44,14 @@ namespace Mercy
             { OrderKind.HandsOnHead, new[] { EPhraseTrigger.Stop } },
             { OrderKind.HandsUp, new[] { EPhraseTrigger.Stop } },
             { OrderKind.TurnAround, new[] { EPhraseTrigger.Look, EPhraseTrigger.Stop } },
+            // Allies: shouted orders (always spoken: the shout is how they hear you).
+            { OrderKind.AllyFollow, new[] { EPhraseTrigger.FollowMe, EPhraseTrigger.Regroup } },
+            { OrderKind.AllyHold, new[] { EPhraseTrigger.HoldPosition, EPhraseTrigger.Stop } },
+            { OrderKind.AllyGoHere, new[] { EPhraseTrigger.GoForward, EPhraseTrigger.Gogogo } },
+            { OrderKind.AllySplit, new[] { EPhraseTrigger.OnYourOwn, EPhraseTrigger.GetBack } },
+            { OrderKind.AllyRegroup, new[] { EPhraseTrigger.Regroup, EPhraseTrigger.FollowMe } },
+            { OrderKind.AllyPoint, new[] { EPhraseTrigger.GoForward, EPhraseTrigger.Gogogo } },
+            { OrderKind.AllyPatch, new EPhraseTrigger[0] },
         };
 
         private static EPhraseTrigger _last = EPhraseTrigger.None;
@@ -56,6 +64,9 @@ namespace Mercy
             if (!Settings.CommandSpeech.Value) return;
             Say(me, order);
         }
+
+        // Allies: an order to allies is called out loud whatever "Speak your orders" says.
+        internal static void Shout(Player me, OrderKind order) => Say(me, order);
 
         // A bot captor's order lines: CaptorVoice (queued, per-bot gap, waits for a free speaker).
 

@@ -55,12 +55,30 @@ namespace Mercy
             s.ArmsUp && s.Progress >= 0.999f && !s.DropPending && !s.HandsPending && !s.DrawPending &&
             s.DropQueue.Count == 0 && s.ReportAt <= 0f && Arsenal.HandsEmpty(s.Bot);
 
+        // Joel 2026-12-10: running to catch up while following, his arms come down and swing
+        // like any runner's; once he walks again (or stops following) they go back up. Not while
+        // treating (Medic owns the arms then).
+        private static void RunArms(SurrenderState s)
+        {
+            bool down = s.FollowCatchUp && s.Order == Order.Follow && s.Phase == Phase.HandsUp && !s.Treating;
+            if (down && !s.RunArmsDown)
+            {
+                s.RunArmsDown = true;
+                s.LowerArms(Settings.LowerSeconds.Value);
+            }
+            else if (!down && s.RunArmsDown)
+            {
+                s.RunArmsDown = false;
+                if (s.Phase == Phase.HandsUp && !s.Treating) s.RaiseArms();
+            }
+        }
+
         // SurrenderRegistry.Tick, after Kneel.Update, every frame.
         internal static void Update(SurrenderState s, float dt)
         {
             if (s.Dead || s.Bot == null) return;
-            // 1.1.0: running to catch up while following: hands on his head, whatever he was told.
-            bool want = (s.HandsOnHead || (s.FollowCatchUp && s.Order == Order.Follow)) && s.Phase == Phase.HandsUp && HandsFree(s);
+            RunArms(s);
+            bool want = s.HandsOnHead && s.Phase == Phase.HandsUp && HandsFree(s);
             float secs = Mathf.Max(0.05f, Settings.HandsOnHeadSeconds.Value);
             // 0.22.0: out of the hold-up (fire, an escape, a draw) the hands leave his head promptly.
             if (s.Phase != Phase.HandsUp) secs = Mathf.Min(secs, 0.35f);

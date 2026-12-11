@@ -1885,7 +1885,7 @@ namespace Mercy
             {
                 s.FollowCatchUp = catchUp;
                 if (!catchUp) BotOwner.Sprint(false);
-                if (Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"{s.Name}: {(catchUp ? "runs to catch up" : "walks again")} ({d:0.0} m behind)");
+                if (Settings.LogDecisions.Value || Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"{s.Name}: {(catchUp ? "runs to catch up, arms down" : "walks again, hands back up")} ({d:0.0} m behind)");
             }
             if (d <= want + Settings.FollowTolerance.Value)
             {

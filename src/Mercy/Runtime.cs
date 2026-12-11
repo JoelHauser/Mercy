@@ -101,6 +101,8 @@ namespace Mercy
             if (Settings.TurnKey.Value.IsDown()) DebugCommand("turn around", me);
             if (Settings.KillKey.Value.IsDown()) DebugCommand("captor decides to kill", me);
             if (Settings.IgnoreKey.Value.IsDown()) DebugCommand("captor ignores him", me);   // 0.28.0
+            if (Settings.BefriendKey.Value.IsDown()) DebugCommand("make friendly", me);
+            if (Settings.BetrayKey.Value.IsDown()) MercyPlugin.Try("betray key", () => Allies.DebugBetray(me));
         }
 
         // Every debug key acts on exactly one bot: the one under the crosshair, resolved once
@@ -120,6 +122,16 @@ namespace Mercy
             if (target == null)
             {
                 outcome = "no bot under your crosshair";
+            }
+            else if (command == "make friendly")
+            {
+                if (SurrenderRegistry.HoldsBot(target)) outcome = "he's held: treat him and let him go, or let go first";
+                else if (Allies.Is(target)) outcome = "already your ally";
+                else
+                {
+                    Truce.Friendly(target, me, Settings.TreatedFriendly.Value ? 0f : Mathf.Max(1f, Settings.TreatedTruce.Value), "debug key");
+                    outcome = Allies.Is(target) ? "friendly now (and his squad)" : "friendly now (allies off?)";
+                }
             }
             else if (command == "surrender")
             {

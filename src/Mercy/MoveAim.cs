@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using EFT;
 using UnityEngine;
 using UnityEngine.AI;
@@ -30,7 +31,26 @@ namespace Mercy
         private static GUIStyle _label, _help;
         private static readonly GUIContent _labelC = new GUIContent(), _helpC = new GUIContent();
 
-        internal static bool Active => _s != null;
+        // Allies (2026-12-10): Go here for a group of allies, measured from you (they may be far off).
+        private static List<AllyState> _allies;
+        private const float AllyRange = 100f;
+
+        internal static bool Active => _s != null || _allies != null;
+
+        private static string Who => _s != null ? _s.Name : _allies != null && _allies.Count == 1 ? _allies[0].Name : "your allies";
+
+        internal static void BeginAllies(List<AllyState> group, Player me)
+        {
+            _s = null;
+            _allies = group;
+            _since = Time.time;
+            _next = 0f;
+            _beginFrame = Time.frameCount;
+            _valid = _hit = false;
+            _why = null;
+            InputGuard.ReadBindings();
+            InputGuard.Claim();
+        }
 
         internal static void Begin(SurrenderState s, Player me)
         {
@@ -48,6 +68,7 @@ namespace Mercy
         internal static void Reset()
         {
             _s = null;
+            _allies = null;
             _valid = _hit = false;
         }
 
@@ -62,16 +83,18 @@ namespace Mercy
 
         private static void Cancel(string why)
         {
-            if (_s == null) return;
-            if (Settings.VerboseLogs.Value || Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{_s.Name}: Move there cancelled ({why ?? "you"})");
-            if (why != null) OrderMenu.Notify($"Move there: {why}", NoteKind.Error);
+            if (_s == null && _allies == null) return;
+            if (Settings.VerboseLogs.Value || Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{Who}: {(_allies != null ? "Go here" : "Move there")} cancelled ({why ?? "you"})");
+            if (why != null) OrderMenu.Notify($"{(_allies != null ? "Go here" : "Move there")}: {why}", NoteKind.Error);
             _s = null;
+            _allies = null;
             InputGuard.Release();
         }
 
         // OrderMenu.Update, every frame while active (the menu itself stays closed meanwhile).
         internal static void Update(Player me)
         {
+            if (_allies != null) { UpdateAllies(me); return; }
             SurrenderState s = _s;
             if (s == null) return;
             InputGuard.Claim();
@@ -100,9 +123,43 @@ namespace Mercy
             Orders.Give(s, OrderKind.MoveThere, me, human: true, out _);
         }
 
+        private static void UpdateAllies(Player me)
+        {
+            InputGuard.Claim();
+            InputGuard.ClaimInteract();
+            if (Cursor.visible || Input.GetKeyDown(KeyCode.Escape)) { Cancel(null); return; }
+            if (Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0)) { Cancel(null); return; }
+            _allies.RemoveAll(a => a == null || !Allies.Is(a.Bot));
+            if (_allies.Count == 0) { Cancel("no ally left to send"); return; }
+            if (Time.time - _since > Limit) { Cancel("took too long"); return; }
+            if (Time.time >= _next) { _next = Time.time + Refresh; Aim(me, null); }
+            bool confirm = InputGuard.InteractDown() || OrderMenu.Pressed(Settings.MenuKey.Value);
+            if (!confirm || Time.frameCount == _beginFrame) return;
+            Aim(me, null);
+            if (!_valid) { OrderMenu.Notify($"Go here: {_why ?? "pick a spot"}", NoteKind.Error); return; }
+            List<AllyState> g = _allies;
+            _allies = null;
+            InputGuard.Release();
+            Allies.Give(g, OrderKind.AllyGoHere, me, _point);
+        }
+
         private static void Aim(Player me, SurrenderState s)
         {
             _valid = false;
+            if (s == null)
+            {
+                Vector3 eye0 = Perception.Eye(me);
+                _hit = Physics.Raycast(eye0, me.LookDirection, out RaycastHit h0, AllyRange + 20f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore);
+                if (!_hit) { _why = "aim at the ground"; return; }
+                _point = h0.point;
+                if (!NavMesh.SamplePosition(h0.point, out NavMeshHit n0, 1.2f, NavMesh.AllAreas)) { _why = "they can't stand there"; return; }
+                _point = n0.position;
+                float d0 = Perception.Flat(me.Position, _point);
+                if (d0 > AllyRange) { _why = $"too far ({d0:0} m)"; return; }
+                if (_allies != null && _allies.Count > 0 && !Perception.Reachable(_allies[0].Bot.Position, _point)) { _why = "no way there"; return; }
+                _valid = true; _why = null;
+                return;
+            }
             float range = Settings.MoveThereRange.Value;
             Vector3 eye = Perception.Eye(me);
             _hit = Physics.Raycast(eye, me.LookDirection, out RaycastHit hit, range + 20f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore);
@@ -126,12 +183,13 @@ namespace Mercy
 
         internal static void Draw()
         {
-            if (_s == null || Event.current.type != EventType.Repaint) return;
+            if ((_s == null && _allies == null) || Event.current.type != EventType.Repaint) return;
             Ensure();
             float k = Mathf.Max(0.5f, Settings.MenuScale.Value) * Screen.height / 1080f;
             string key = InputGuard.InteractLabel;
 
-            _helpC.text = $"Move there: aim where {_s.Name} should go   {key} send   0 cancel";
+            _helpC.text = _allies != null ? $"Go here: aim where {Who} should go   {key} send   0 cancel"
+                                          : $"Move there: aim where {Who} should go   {key} send   0 cancel";
             _help.fontSize = Mathf.RoundToInt(15f * k);
             Vector2 hs = _help.CalcSize(_helpC);
             Rect hr = new Rect((Screen.width - hs.x) * 0.5f, Screen.height * 0.72f, hs.x, hs.y);
@@ -154,7 +212,7 @@ namespace Mercy
             GUI.DrawTexture(new Rect(x - r, y - r, 2f * r, 2f * r), _dot);
             GUI.color = old;
 
-            _labelC.text = _valid ? $"{key}  Move here" : _why ?? "";
+            _labelC.text = _valid ? $"{key}  {(_allies != null ? "Go here" : "Move here")}" : _why ?? "";
             _label.fontSize = Mathf.RoundToInt(14f * k);
             Vector2 ls = _label.CalcSize(_labelC);
             Shadowed(new Rect(x + r + 6f * k, y - ls.y * 0.5f, ls.x, ls.y), _labelC, _label, c);
