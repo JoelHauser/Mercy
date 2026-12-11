@@ -24,6 +24,8 @@ namespace Mercy
         internal static ConfigEntry<KeyboardShortcut> ForceRunKey;
         internal static ConfigEntry<KeyboardShortcut> ForceGrabKey;
         internal static ConfigEntry<KeyboardShortcut> KillKey;
+        internal static ConfigEntry<KeyboardShortcut> BefriendKey;
+        internal static ConfigEntry<KeyboardShortcut> BetrayKey;
         internal static ConfigEntry<KeyboardShortcut> HandsOnHeadKey;
         internal static ConfigEntry<KeyboardShortcut> TurnKey;
         internal static ConfigEntry<float> DebugKeyDistance;
@@ -107,6 +109,10 @@ namespace Mercy
                 Text("The held bot under your crosshair runs now (no roll).", true));
             ForceGrabKey = c.Bind(S7, "Key: force gun grab", new KeyboardShortcut(KeyCode.RightBracket, KeyCode.LeftControl),
                 Text("The held bot under your crosshair scrambles for his dropped gun now (no roll), if it's there and reachable.", true));
+            BefriendKey = c.Bind(S7, "Key: make friendly", new KeyboardShortcut(KeyCode.Y, KeyCode.LeftControl),
+                Text("The bot under your crosshair and his squad become friendly to you now, as if you had treated him and let him go (allies testing).", true));
+            BetrayKey = c.Bind(S7, "Key: ally turns on you", new KeyboardShortcut(KeyCode.B, KeyCode.LeftControl),
+                Text("The ally under your crosshair turns on you now (betrayal testing).", true));
             KillKey = c.Bind(S7, "Key: captor decides to kill", new KeyboardShortcut(KeyCode.U, KeyCode.LeftControl),
                 Text("The bot captor under your crosshair (or the captor of the prisoner under it) makes the lethal decision now; what follows is real and logged.", true));
             HandsOnHeadKey = c.Bind(S7, "Key: hands on head", new KeyboardShortcut(KeyCode.J, KeyCode.LeftControl),

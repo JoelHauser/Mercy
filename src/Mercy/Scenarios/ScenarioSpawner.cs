@@ -180,6 +180,34 @@ namespace Mercy
         internal static EPlayerSide RequestSide(WildSpawnType role, EPlayerSide side) =>
             role == WildSpawnType.pmcBEAR || role == WildSpawnType.pmcUSEC ? EPlayerSide.Savage : side;
 
+        // 2026-12-11 (spawns stalling 15-88 s, Mercy code unchanged): what the game's own bot loading is
+        // busy with when a request times out. profiles loading = BotCreationData.ProfilesLoadingProcess
+        // (backend profile requests in flight), bundles loading = BotProfileClient._bundlesLoading (bots
+        // waiting for their gear's models: LoadBundlesAndCreatePools), spawns in process = BotSpawner.
+        internal static string LoadState()
+        {
+            try
+            {
+                IBotGame game = Singleton<IBotGame>.Instance;
+                BotSpawner sp = game?.BotsController?.BotSpawner;
+                if (sp == null) return "no spawner";
+                // The raid's creator is BotCreatorClient; its profile client (BotProfileClient) answers from a
+                // cache, asks the server on a miss (LoadBots), then loads the gear's models.
+                int loading = -1, bundles = -1, cached = -1;
+                if (sp._botCreator is BotCreatorClient bcc)
+                {
+                    loading = bcc.BotsLoading;
+                    bundles = bcc.BundlesLoading;
+                    if (bcc._creatorProfile is BotProfileClient bpc) cached = bpc._simpleProfiles?.Count ?? -1;
+                }
+                int alive = Singleton<GameWorld>.Instance?.AllAlivePlayersList?.Count ?? -1;
+                return $"creator {sp._botCreator?.GetType().Name ?? "none"}: bots being made {loading}, of them loading gear models {bundles}, " +
+                       $"profiles cached {cached}, profile requests in flight {BotCreationData.ProfilesLoadingProcess}, " +
+                       $"spawns in process {sp._inSpawnProcess}, players alive {alive}, frame {Time.unscaledDeltaTime * 1000f:0} ms";
+            }
+            catch (Exception e) { return $"unreadable ({e.GetType().Name})"; }
+        }
+
         // Stale: the scenario was cleaned up, or the raid this request belongs to is over.
         private static string Stale(Scenario sc, Participant p)
         {

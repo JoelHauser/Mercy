@@ -4,13 +4,13 @@ Update this file at every task boundary (replace, don't append a transcript). Us
 exactly: **implemented** / **build passed** / **simulation passed** / **verified in raid** (log or
 Joel's eyes). Release history lives in `docs/history/`.
 
-Last updated: 2026-12-09 (1.1.0 all planned items implemented, uncommitted, not installed; see docs/plans/1.1.0.md).
+Last updated: 2026-12-11 ~01:10 (1.1.0 tested in raid 2026-12-10, allies added; LEAVING OFF: scenario spawn stall, see "Objective in progress").
 
 ## State of the code
 
 | Version | Where | Level |
 |---|---|---|
-| 1.1.0 (in progress) | UNCOMMITTED on top of main @ 64226c1; packed (`dist/Mercy-1.1.0.zip`) + installed in H:/SPT4.1.X 2026-12-09 (hash-verified; 1.0.0 DLL + cfg in that session scratchpad `backup-1.0.0`) | build passed (Debug + Release, 0 warnings); none of it run in game. Move there (menu 8 -> MoveAim: dot, F sends, 0/Esc/12 s/15 m cancel; walks hands up, then the Stay window), Patch yourself up (menu 0, Medic.cs: own meds, arms down, SetInHands(Meds, part), hands emptied after), dropped meds (he decides: injury/bleeding/nerve, refusal re-weighed after 20 s), trust (openings x0.6, Stay x1.5, +10 s compliance, truce at hand-back after Let go), Stay/Get down wait window (90 s x nerve), walk back to the Stay spot, openings x0.5 while waiting, Follow 2 m / 0.5 m (cfg version 26 migrates old defaults), catch-up run past 7 m with hands on head, 20 s out of sight while following, menu 4 = Follow me / Stay toggle; not run in game |
+| 1.1.0 (in progress, version stays 1.1.0 by Joel's call) | main (this commit); Joel tests in **H:/SPT4.1.X FIKA** (loads faster), which is currently on E7F44475 (first ally build) for a spawn A/B test; the latest build of this code (58A965CA) was installed there before | 1.1.0 checklist mostly **verified in raid** 2026-12-10 (FIKA install): menu, Move there, Patch yourself up + dropped meds (after two fixes: GetRootItem only climbs merged containers -> Carried used IsChildOf; meds must list the DamageEffect: Medic.Cures), give-back of unused meds, trust x0.60, Follow catch-up with arms down (Joel: works as intended), friendly truce + bottom-right notification fired. **Allies** (docs/plans/1.2.0-allies.md, Allies.cs) **build passed**; first ally raid verified joins / Take point / Split up / Regroup orders; movement rework (heading from your movement, settle/sprint hysteresis, 2.5 m personal space), Take point = his own AI, kill-turns-squad (Truce.OnDeath) and the spawn LoadState diagnostic NOT yet seen working in game |
 | 1.0.0 | main, tag v1.0.0, GitHub release (Latest) 2026-11-22; packed + installed 2026-11-22 (hash-verified; 0.31.8 DLL + cfg in that session scratchpad `backup-0.31.8`) | 0.31.8 code with the version bumped; 0.31.8 verified in raid (log, 2026-11-22, COMET 1.0.0 on): 8 natural surrenders, 3 bot custodies, 1 clean walk-up (8.5 m), 1 straight-line gun fetch, 0 Mercy/COMET warnings, 0 leaks. Still unseen: the walk-up `stuck (...)` detail (no stall happened) and the fetch detour/door paths |
 | 0.31.8 | main (committed + pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.7 DLL + cfg in that session scratchpad `backup-0.31.7`) | build passed; gun fetch route-length rule, door waits in fetch/keep-away stall clocks, captor walk-up stall diagnostics; COMET recognition checked (no change); not run in game |
 | 0.31.7 | main @ da7051d (pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.6 DLL + cfg in that session scratchpad `backup-0.31.6`) | build passed; COMET 1.0.0 compatibility: CometAdapter keeps COMET movement recovery off bots a Mercy layer drives (lookup replayed on installed COMET.dll); notes releases-0.31.md, docs/engine/integrations.md; verified in raid with COMET 1.0.0 (log, 2026-11-22): COMET escape runs and captor walk-ups uninterrupted, 0 leaks/errors |
@@ -40,23 +40,28 @@ No GitHub release exists for any version. Joel decides commits/pushes.
 
 ## Objective in progress
 
-1.1.0 (installed 2026-12-09, unrun): everything in docs/plans/1.1.0.md (Stay/Follow fixes, Follow
-closer + catch-up run, Move there, Patch yourself up, dropped meds, trust, menu 8/0). cfg bind 445 -> 453
-(8 keys added; Follow distance 4 -> 2 and slack 1 -> 0.5 migrated; nothing dropped; carry 0 problems).
+**LEAVING OFF HERE (2026-12-11 ~01:10)**: debug scenario spawns stall in the FIKA install.
+- Symptom: Mercy scenarios ask for bots; profiles take 11-88 s or never arrive within the 30 s
+  timeout. Started ~00:15-00:20 on 2026-12-11; worked all evening before (1-3 s).
+- NOT Mercy's code (proven twice): the pre-ally build 2B644C3D (spawned fine at 23:49) and the first
+  ally build E7F44475 (spawned a PMC squad at 00:10) both stall now. No spawn code changed since e861f1a.
+- Not Smoker, not ODT-EngineFixes (stalled with both removed; Smoker is still out of the FIKA install,
+  ODT is back in). Server is fine: the scenario timeout diagnostic (ScenarioSpawner.LoadState) showed
+  338 profiles cached and all 4 bots stuck **loading gear models** (BotProfileClient.CreateProfile ->
+  ObjectsFactory.LoadBundlesAndCreatePools), frame 17 ms, Joel plays with AI amount none.
+- Changed around then: Joel's graphics settings (FIKA SPT_Runtime/user/sptSettings/Graphics.ini written
+  00:17:16; MipStreaming was false: turning it on halved the wait but didn't fix it; buffer/IO 32/768 vs
+  main install 48/1024, SSR Ultra, LodBias 3.5). Joel doubts a graphics cause.
+- Next: (1) the same PMC squad scenario in the main install H:/SPT4.1.X (old Mercy, untouched
+  graphics) to split FIKA-install vs PC/game-wide; (2) PC restart; (3) then reinstall the latest
+  build (58A965CA = this commit) in the FIKA install.
 
-In-raid checklist (Log decisions on):
-1. Menu: rows 1-9 + 0 Patch yourself up; 8 Move there; footer "0-9 give".
-2. Stay: Follow me, then 4 (Stay); walk 40 m off / out of sight ~30 s: he waits. Same after Get down.
-   Pushed > 1.5 m off his spot: walks back.
-3. Follow: ~2 m behind; sprint 15 m+: he runs, hands on head, back to a walk when close; corners/doors.
-4. Move there: 8 -> dot (pale valid, red + reason); F sends; he walks hands up, then waits; cancel by
-   0 / Esc / 12 s / > 15 m; F still opens doors after. Dot on the ground with upscalers?
-5. Patch yourself up (wounded bot with meds): arms down, game meds animation, hands emptied, arms up;
-   NO gun drawn after; standing and kneeling; greyed "Nothing to treat" / "No meds for it"; guards calm.
-6. Dropped meds (you within 5 m, meds within 3.5 m): takes them (walk, pick-up, use) or refuses, re-weighed
-   after 20 s; meds already lying there ignored.
-7. Trust: openings log "treated by you x0.60"; Let go -> ~120 s truce.
-8. No Mercy errors; no "in his hands with no draw of ours" warnings.
+Allies in-raid checklist (debug keys on: Ctrl+Y make friendly, Ctrl+B ally turns on you):
+1. Follow: no running in place, no standing inside you, keeps >= 2.5 m; Regroup the same.
+2. Take point / Split up: his own AI (ORBIT/COMET/SAIN) carries on; nobody waits for you.
+3. Kill one of a friendly squad: the rest turn at once, "... hostile again" bottom right.
+4. Defend you, Hold here, Go here (dot from you, 100 m), Patch up, looting, friendly-fire judgement,
+   betrayal (no notice), "re-planned his route N times" lines.
 
 Earlier objectives (0.28-0.31) are in docs/history/releases-0.28.md .. releases-0.31.md.
 
@@ -123,7 +128,7 @@ Older, still open:
 
 ## Next steps
 
-1. Joel runs the 1.1.0 checklist above and sends LogOutput.log (or what looked wrong).
-2. Fix what the raid shows; open questions: the meds animation with the arms-up pose off, whether a
-   finished MedsController stays in his hands, the catch-up run's look, the dot with upscalers.
-3. Release 1.1.0 when Joel asks (notes in docs/history/releases-1.1.md, MOD-PAGE already updated).
+1. Resolve the spawn stall (Objective in progress), then reinstall this commit's build in the FIKA install.
+2. Joel runs the allies checklist; fix what the raid shows.
+3. Release 1.1.0 (with allies) when Joel asks; MOD-PAGE and docs/history/releases-1.1.md need the
+   allies, friendly truce, give-back and meds fixes added.

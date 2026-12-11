@@ -273,7 +273,7 @@ namespace Mercy
                     if (!all)
                     {
                         if (now - sc.LaunchedAt > Settings.ScenarioSpawnTimeout.Value)
-                            Cleanup(sc, $"setup failed: not ready after {Settings.ScenarioSpawnTimeout.Value:0} s: {StageReport(sc)}");
+                            Cleanup(sc, $"setup failed: not ready after {Settings.ScenarioSpawnTimeout.Value:0} s: {StageReport(sc)}; game's loading at timeout: {ScenarioSpawner.LoadState()}");
                         return;
                     }
                     // Everyone is here and held: the start state is checked before anyone moves.

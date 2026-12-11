@@ -93,13 +93,30 @@ namespace Mercy
                     anyNeed = true;
                     foreach (Meds m in items)
                     {
-                        if (m == null || !Treats(m) || !h.CanApplyItem(m, p)) continue;
+                        if (m == null || !Treats(m) || !Cures(m, pass) || !h.CanApplyItem(m, p)) continue;
                         item = m; part = p; need = n;
                         return true;
                     }
                 }
             }
             return false;
+        }
+
+        // CanApplyItem passes an AI-2 on a bleeding leg (it restores the leg's HP), but it
+        // doesn't stop the bleed: the item must list the effect itself (template DamageEffects).
+        private static bool Cures(Meds m, int pass)
+        {
+            EDamageEffectType type;
+            switch (pass)
+            {
+                case 0: type = EDamageEffectType.HeavyBleeding; break;
+                case 1: type = EDamageEffectType.LightBleeding; break;
+                case 2: type = EDamageEffectType.Fracture; break;
+                case 4: type = EDamageEffectType.DestroyedPart; break;
+                default: return true;   // wounds: HP, which CanApplyItem checks
+            }
+            try { return m.GetItemComponent<HealthEffectsComponent>()?.DamageEffects?.ContainsKey(type) == true; }
+            catch { return false; }
         }
 
         private static void HisKit(Player bot)
@@ -208,9 +225,21 @@ namespace Mercy
             Meds item = s.TreatItem;
             IHealthController h = s.Bot.HealthController;
             // Still his, still needed (a bandage may have stopped the bleed meanwhile)?
-            if (item == null || !Carried(s.Bot, item) || !h.CanApplyItem(item, s.TreatPart))
+            string why = null;
+            if (item == null) why = "the meds are gone";
+            else if (!Carried(s.Bot, item)) why = $"the {Name(item)} isn't on him any more ({Where(item)})";
+            else if (!h.CanApplyItem(item, s.TreatPart))
             {
-                Abort(s, "nothing left to treat with it");
+                // Vanilla BotFirstAid.TryApplyToCurrentPart skips CanApplyItem while the bot
+                // bleeds (IsBleeding || CanApplyItem); do the same and let SetInHands decide.
+                bool bleed = s.TreatNeed == "heavy bleeding" || s.TreatNeed == "bleeding";
+                string no = GameNo(s.Bot, item, s.TreatPart);
+                if (bleed) MercyPlugin.Log.LogInfo($"{s.Name}: CanApplyItem said no for the {Name(item)} ({no}); bleeding, so tried anyway as the game's own bots do");
+                else why = $"the game won't apply the {Name(item)} to his {Part(s.TreatPart)}: {no}";
+            }
+            if (why != null)
+            {
+                Abort(s, why);
                 return;
             }
             int token = ++s.TreatToken;
@@ -224,8 +253,32 @@ namespace Mercy
 
         private static bool Carried(Player bot, Item item)
         {
-            try { return item.GetRootItem() == bot.InventoryController?.Inventory?.Equipment; }
+            // Not GetRootItem: it only climbs MERGED containers (GetAllParentItemsAndSelf onlyMerged),
+            // so a splint in a pocket grid returns itself. IsChildOf walks every container.
+            try { return item.CurrentAddress.IsChildOf(bot.InventoryController?.Inventory?.Equipment); }
             catch { return false; }
+        }
+
+        private static string Where(Item item)
+        {
+            try { return $"in {item.CurrentAddress?.Container?.ParentItem?.ShortName?.Localized() ?? "nothing"}"; }
+            catch { return "location unknown"; }
+        }
+
+        // Why CanApplyItem said no (BaseHealthController.ReadyToApplyItem, then the part check).
+        private static string GameNo(Player bot, Item item, EBodyPart part)
+        {
+            try
+            {
+                // BaseHealthController<T> is generic: read ReadyToApplyItem's two conditions directly.
+                IHealthController h = bot.HealthController;
+                bool medEffect = h.FindExistingEffect<IMedEffect>() != null;
+                bool handsAction = bot.InventoryController?.HasAnyHandsAction() == true;
+                if (medEffect || handsAction)
+                    return $"busy (meds effect already active: {medEffect}, hands action under way: {handsAction})";
+                return "nothing on that part it treats now";
+            }
+            catch (System.Exception e) { return $"check threw {e.GetType().Name}"; }
         }
 
         private static bool Current(SurrenderState s, int token) =>
@@ -234,7 +287,7 @@ namespace Mercy
         private static void OnInHands(SurrenderState s, int token, Result<IMedsController> r)
         {
             if (!Current(s, token)) return;
-            if (!r.Succeed || r.Value == null) { Stow(s, "the game refused the meds"); return; }
+            if (!r.Succeed || r.Value == null) { Stow(s, $"the game refused the meds ({(r.Succeed ? "no meds controller" : r.Error)})"); return; }
             r.Value.SetOnUsedCallback(_ => MercyPlugin.Try("meds used", () => OnUsed(s, token)));
         }
 
@@ -268,13 +321,30 @@ namespace Mercy
         {
             if (!Arsenal.HandsEmpty(s.Bot))
                 MercyPlugin.Log.LogInfo($"{s.Name}: hands not empty after treatment ({Arsenal.DescribeHands(s.Bot)}); the usual drop takes it");
+            Meds item = s.TreatItem;
+            bool yours = s.TreatYours;
             s.Treat = TreatStage.None;
             s.TreatItem = null;
             s.TreatYours = false;
             if (Trusts(s)) s.ComplyUntil = Mathf.Max(s.ComplyUntil, Time.time + 10f);
             // Anything still in his hands goes the usual way (CheckDrop) before the arms rise.
             if (!Arsenal.HandsEmpty(s.Bot) && !s.DropPending) SurrenderRegistry.StartDrop(s);
+            else if (yours && item != null && Carried(s.Bot, item))
+            {
+                // Your meds with uses left: on to the next thing they treat, else back to you.
+                string note = Request(s, item, true, out bool again);
+                if (again) return;
+                GiveBack(s, item, note);
+            }
             s.RaiseArms();
+        }
+
+        // Joel 2026-12-10: meds you gave him that he didn't use up go back to you (dropped at his feet).
+        internal static void GiveBack(SurrenderState s, Item item, string why)
+        {
+            if (item == null || s?.Bot == null || !Carried(s.Bot, item)) return;
+            MercyPlugin.Log.LogInfo($"{s.Name}: drops your {Name(item)} back ({why})");
+            MercyPlugin.Try("meds back", () => Arsenal.Drop(s.Bot, item));
         }
 
         internal static void Abort(SurrenderState s, string why)
@@ -282,9 +352,13 @@ namespace Mercy
             if (!s.Treating) return;
             bool raise = s.Phase == Phase.HandsUp && s.Treat != TreatStage.Fetch;
             if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: stops treating ({why})");
+            Meds item = s.TreatItem;
+            bool yours = s.TreatYours && s.Treat != TreatStage.Fetch && s.Treat != TreatStage.Taking;
             s.TreatToken++;
             s.Treat = TreatStage.None;
             s.TreatItem = null;
+            s.TreatYours = false;
+            if (yours && Arsenal.HandsEmpty(s.Bot)) GiveBack(s, item, why);
             if (raise && !Arsenal.HandsEmpty(s.Bot)) Stow(s, null);
             else if (raise) s.RaiseArms();
         }
@@ -433,7 +507,7 @@ namespace Mercy
                 if (!result.Succeed) { Abort(s, "pick-up failed"); return; }
                 if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{s.Name}: picked up the {Name(item)}");
                 string note = Request(s, item, true, out bool ok);
-                if (!ok) { s.Treat = TreatStage.None; MercyPlugin.Log.LogInfo($"{s.Name}: took the {Name(item)} but doesn't use it ({note})"); s.RaiseArms(); }
+                if (!ok) { s.Treat = TreatStage.None; MercyPlugin.Log.LogInfo($"{s.Name}: took the {Name(item)} but doesn't use it ({note})"); GiveBack(s, item, "doesn't use it"); s.RaiseArms(); }
             }));
         }
     }

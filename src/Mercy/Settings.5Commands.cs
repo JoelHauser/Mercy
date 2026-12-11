@@ -46,6 +46,16 @@ namespace Mercy
         internal static ConfigEntry<bool> TakeDroppedMeds;
         internal static ConfigEntry<bool> TreatedTrust;
         internal static ConfigEntry<float> TreatedTruce;
+        internal static ConfigEntry<bool> TreatedFriendly;
+        internal static ConfigEntry<bool> AlliesEnabled;
+        internal static ConfigEntry<bool> AllyLoot;
+        internal static ConfigEntry<float> AllyShoutRange;
+        internal static ConfigEntry<float> AllyFollowDistance;
+        internal static ConfigEntry<float> AllyCatchUp;
+        internal static ConfigEntry<float> AllyDefendRadius;
+        internal static ConfigEntry<float> AllyBetrayal;
+        internal static ConfigEntry<float> AllyLootValue;
+        internal static ConfigEntry<int> AllyPriority;
         internal static ConfigEntry<float> DropItemDelay;
         internal static ConfigEntry<bool> KneelHandsOnHead;
         internal static ConfigEntry<bool> TurnFromKneeling;
@@ -121,7 +131,7 @@ namespace Mercy
             TakeDroppedMeds = c.Bind(S5, "Prisoners take meds you drop", true,
                 Text("Meds you drop near a prisoner: he decides himself whether to pick them up and use them (more likely the worse he's hurt).", true));
             TreatedTrust = c.Bind(S5, "Treated prisoners trust you", true,
-                Text("A man treated with your meds tries less to escape, waits longer when told to stay, and leaves you be for a while after you let him go.", true));
+                Text("A man treated with your meds tries less to escape, waits longer when told to stay, and is friendly after you let him go (see Treated: friendly for the rest of the raid).", true));
             PartialCompliance = c.Bind(S5, "Prisoners may keep a weapon", true,
                 Text("Drop your weapons covers every gun and his knife. Each time he decides whether to give up all of them or quietly keep one (a sidearm or knife first). Off: he always drops everything.", true));
             BotVoice = c.Bind(S5, "Bot voice lines", true,
@@ -147,7 +157,27 @@ namespace Mercy
             MoveThereRange = c.Bind(S5, "Move there range (m)", 30f,
                 Range("How far from him the spot for Move there may be.", 5f, 60f, true));
             TreatedTruce = c.Bind(S5, "Treated: truce after release (s)", 120f,
-                Range("After you let go a man you treated, he and you don't fire at each other for this long. Ends at once if either hits the other. 0: no truce.", 0f, 600f, true));
+                Range("Used only with 'Treated: friendly for the rest of the raid' off: after you let go a man you treated, he and you don't fire at each other for this long. Ends at once if either hits the other. 0: no truce.", 0f, 600f, true));
+            TreatedFriendly = c.Bind(S5, "Treated: friendly for the rest of the raid", true,
+                Text("Let go a man you treated with your meds and he is friendly to you for the rest of the raid (a notification says so). Ends if either of you shoots the other.", false));
+            AlliesEnabled = c.Bind(S5, "Allies: friendly bots take your orders", true,
+                Text("A friendly bot (and his squad) goes back for his gun, then follows you and takes orders from an ally menu: look at him and press the order key, or press it with nobody in front of you to shout to every ally in earshot. He fights anyone who shoots at you. It may all be a front: now and then one turns on you.", false));
+            AllyLoot = c.Bind(S5, "Allies: may loot", true,
+                Text("With no fight on, allies pick up guns they lack, meds and valuable loose items or things on bodies near where they are.", false));
+            AllyShoutRange = c.Bind(S5, "Allies: shout range (m)", 60f,
+                Range("How far an ally hears a shouted order (half through walls).", 15f, 150f, true));
+            AllyFollowDistance = c.Bind(S5, "Allies: follow distance (m)", 4f,
+                Range("How far behind you a following ally walks (squadmates spread out from there).", 2f, 10f, true));
+            AllyCatchUp = c.Bind(S5, "Allies: catch-up beyond (m)", 10f,
+                Range("Farther behind than this, a following ally runs to catch up.", 5f, 40f, true));
+            AllyDefendRadius = c.Bind(S5, "Allies: defend radius (m)", 80f,
+                Range("Allies within this distance hear or see someone shooting at you and fight him.", 20f, 200f, true));
+            AllyBetrayal = c.Bind(S5, "Allies: betrayal chance", 0.05f,
+                Range("Average chance that a friendly bot is only pretending (weighted by his personality and side); he decides himself when, if ever, to turn. 0: never.", 0f, 0.5f, true));
+            AllyLootValue = c.Bind(S5, "Allies: loot value floor", 15000f,
+                Range("Loose or body items worth less than this (handbook roubles) are left, apart from guns he lacks and meds.", 0f, 200000f, true));
+            AllyPriority = c.Bind(S5, "Allies: layer priority (restart)", 26,
+                IntRange("Above SAIN's combat layers (20-24) and ORBIT (19), below SAIN's avoid-threat layer (80).", 1, 79, true));
             DropItemDelay = c.Bind(S5, "Time per dropped item (s)", 0.4f,
                 Range("How long each item takes when he drops his kit.", 0.1f, 3f, true));
             KneelHandsOnHead = c.Bind(S5, "Get down puts hands on head", true,

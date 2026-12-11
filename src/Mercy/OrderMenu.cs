@@ -9,7 +9,9 @@ namespace Mercy
     // 0.23.0 DropItem / StepBack: bot captors only (never in the menu): one named item he wears
     // (GearNeeds), and a step off the gear at his feet (CaptorLoot.StandPoint).
     // 1.1.0: MoveThere (menu 8, then the aim mode: MoveAim) and PatchUp (menu 0).
-    internal enum OrderKind { DropWeapons, DropKit, ArmourOff, Follow, Kneel, Stay, Leave, Stand, HandsOnHead, HandsUp, TurnAround, DropItem, StepBack, MoveThere, PatchUp }
+    // Allies (Joel 2026-12-10): the ally menu's orders (OrderMenu ally mode, Allies.Give).
+    internal enum OrderKind { DropWeapons, DropKit, ArmourOff, Follow, Kneel, Stay, Leave, Stand, HandsOnHead, HandsUp, TurnAround, DropItem, StepBack, MoveThere, PatchUp,
+        AllyFollow, AllyHold, AllyGoHere, AllySplit, AllyRegroup, AllyPoint, AllyPatch }
 
     internal enum NoteKind { Info, Success, Error }
 
@@ -102,7 +104,18 @@ namespace Mercy
         private float _footerUntil;
         private int _version;              // anything the view shows changed
 
-        internal bool IsOpen => _open != null;
+        // Allies (2026-12-10): ally mode. Opened on an ally you look at (the same prompt and key as a
+        // prisoner), or by the order key with nobody in front of you: a shout to every ally in earshot,
+        // with no prompt ever shown for it (Joel: not obnoxious). Orders go to the looked-at man's
+        // squad, or to everyone who hears you.
+        private bool _ally;
+        private AllyState _allyAt, _allyHover;
+        private Player _allyMe;
+        private int _groupCount;
+        private readonly List<AllyState> _group = new List<AllyState>(8);
+        private const float AllyIdleClose = 15f;
+
+        internal bool IsOpen => _open != null || _ally;
 
         // Raid end, disable, teardown: closed, nothing blocked.
         internal void Reset()
@@ -110,6 +123,7 @@ namespace Mercy
             MoveAim.Reset();
             _open = null;
             _hover = null;
+            _ally = false; _allyAt = null; _allyHover = null; _allyMe = null; _group.Clear();
             InputGuard.Reset();
         }
 
@@ -133,14 +147,14 @@ namespace Mercy
             // cursor; it has the keyboard then, not us.
             bool screenFree = !Cursor.visible;
 
-            if (_open != null)
+            if (_open != null || _ally)
             {
                 // First: any hotbar key pressed this frame is latched, even if the menu closes
                 // below for another reason (looked away, out of range): it was pressed while
                 // the menu owned the keys, so its press, hold and release stay ours.
                 InputGuard.Claim();
                 if (!screenFree) { Close(null, NoteKind.Info); return; }
-                string invalid = Validate(_open, me, forceSight: false);
+                string invalid = _ally ? ValidateAlly(me) : Validate(_open, me, forceSight: false);
                 if (invalid != null)
                 {
                     Close(invalid, invalid.Length == 0 ? NoteKind.Info : NoteKind.Error);
@@ -151,7 +165,7 @@ namespace Mercy
                 return;
             }
 
-            if (!screenFree || !SurrenderRegistry.Any) { if (_hover != null) _version++; _hover = null; return; }
+            if (!screenFree || (!SurrenderRegistry.Any && !Allies.Any)) { if (_hover != null || _allyHover != null) _version++; _hover = null; _allyHover = null; return; }
             // 0.25.0: the interact key (F) opens it too. Looked for before the hover refresh so a man
             // just aimed at is found on the press itself.
             bool interact = Settings.InteractOpensMenu.Value && InputGuard.InteractDown();
@@ -159,13 +173,17 @@ namespace Mercy
             if (menuKey || Time.time >= _nextHover)
             {
                 _nextHover = Time.time + 0.1f;
-                SurrenderState h = LookedAt(me);
-                if (h != _hover) { _hover = h; _version++; }
+                SurrenderState h = SurrenderRegistry.Any ? LookedAt(me) : null;
+                AllyState ah = h == null && Allies.Any ? Allies.LookedAt(me, Mathf.Max(6f, Settings.InteractionRange.Value)) : null;
+                if (h != _hover || ah != _allyHover) { _hover = h; _allyHover = ah; _version++; }
             }
             // While you look at a man it could open on, the interact key is the menu's (no door,
             // no loot, no pick-up on the same press); released as soon as you look away.
-            if (_hover != null && Settings.InteractOpensMenu.Value) InputGuard.ClaimInteract();
+            if ((_hover != null || _allyHover != null) && Settings.InteractOpensMenu.Value) InputGuard.ClaimInteract();
             if (menuKey && _hover != null) Open(_hover);
+            else if (menuKey && _allyHover != null) OpenAlly(_allyHover, me);
+            // The shout: the order key itself (never the interact key: doors stay yours), nobody in front.
+            else if (Pressed(Settings.MenuKey.Value) && Allies.Any && Allies.InEarshot(me) > 0) OpenAlly(null, me);
         }
 
         // 0.25.0: debug keys on and "Order prisoners held by bots": the menu also opens on a
@@ -194,10 +212,70 @@ namespace Mercy
             InputGuard.Claim();
         }
 
+        private void OpenAlly(AllyState a, Player me)
+        {
+            InputGuard.ReadBindings();
+            _count = 0;
+            Add(OrderKind.AllyFollow, 1);
+            Add(OrderKind.AllyHold, 2);
+            Add(OrderKind.AllyGoHere, 3);
+            Add(OrderKind.AllySplit, 4);
+            Add(OrderKind.AllyRegroup, 5);
+            Add(OrderKind.AllyPoint, 6);
+            Add(OrderKind.AllyPatch, 0);
+            _open = null;
+            _ally = true;
+            _allyAt = a;
+            _allyMe = me;
+            _openFrame = Time.frameCount;
+            _openedAt = Time.realtimeSinceStartup;
+            _footerMsg = null;
+            _flashIndex = -1;
+            RefreshAvailability();
+            _index = 0;
+            _version++;
+            InputGuard.Claim();
+            if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"Ally menu: opened {(a != null ? $"on {a.Name}" : "by shout")}, {_groupCount} ally(ies) would hear");
+        }
+
+        private string ValidateAlly(Player me)
+        {
+            if (_allyAt != null && !Allies.Is(_allyAt.Bot)) return $"{_allyAt.Name} isn't with you any more";
+            if (_groupCount == 0) return "No ally can hear you";
+            if (Time.realtimeSinceStartup - _openedAt > AllyIdleClose) return "";
+            return null;
+        }
+
+        private void RefreshAlly()
+        {
+            _nextAvail = Time.time + 0.25f;
+            Allies.Group(_allyMe, _allyAt, _group);
+            if (_group.Count != _groupCount) { _groupCount = _group.Count; _version++; }
+            bool changed = false;
+            for (int i = 0; i < _count; i++)
+            {
+                Option o = _options[i];
+                bool current = _group.Count > 0;
+                AllyOrder want = o.Kind == OrderKind.AllyFollow ? AllyOrder.Follow : o.Kind == OrderKind.AllyHold ? AllyOrder.Hold :
+                                 o.Kind == OrderKind.AllyGoHere ? AllyOrder.GoHere : o.Kind == OrderKind.AllySplit ? AllyOrder.Split :
+                                 o.Kind == OrderKind.AllyPoint ? AllyOrder.Point : (AllyOrder)(-1);
+                if ((int)want < 0) current = false;
+                else foreach (AllyState a in _group) if (a.Order != want) { current = false; break; }
+                string reason = current ? "now" : null;
+                if (o.Current == current && o.Reason == reason && o.Available) continue;
+                o.Available = true; o.Current = current; o.Reason = reason;
+                _options[i] = o;
+                changed = true;
+            }
+            if (changed) _version++;
+        }
+
         // msg: null = quiet; "" = quiet too (looked away); otherwise a note of that kind.
         private void Close(string msg, NoteKind kind)
         {
-            if (_open == null) return;
+            if (_open == null && !_ally) return;
+            _ally = false;
+            _allyAt = null;
             _open = null;
             _version++;
             InputGuard.Release();
@@ -236,6 +314,7 @@ namespace Mercy
         // Cheap (slot lookups, no lists); on open, 4x a second while open, and at Submit.
         private void RefreshAvailability()
         {
+            if (_ally) { RefreshAlly(); return; }
             _nextAvail = Time.time + 0.25f;
             SurrenderState s = _open;
             if (s?.Bot == null) return;
@@ -393,7 +472,7 @@ namespace Mercy
         // frame at most; the menu closes before the order runs, so nothing can submit twice.
         private void Submit(int i, Player me)
         {
-            if (_open == null || i < 0 || i >= _count) return;
+            if ((_open == null && !_ally) || i < 0 || i >= _count) return;
             if (_submitFrame == Time.frameCount) return;
             _submitFrame = Time.frameCount;
 
@@ -404,6 +483,18 @@ namespace Mercy
                 _flashIndex = i;
                 _flashAt = Time.realtimeSinceStartup;
                 Footer($"{Label(Resolve(_open, o.Kind))}: {o.Reason}", NoteKind.Error);
+                return;
+            }
+            if (_ally)
+            {
+                AllyState at = _allyAt;
+                Allies.Group(me, at, _group);
+                if (_group.Count == 0) { Close("No ally can hear you", NoteKind.Error); return; }
+                var group = new List<AllyState>(_group);
+                Close(null, NoteKind.Info);
+                CommandVoice.Shout(me, o.Kind);
+                if (o.Kind == OrderKind.AllyGoHere) { MoveAim.BeginAllies(group, me); return; }
+                Allies.Give(group, o.Kind, me, Vector3.zero);
                 return;
             }
             SurrenderState s = _open;
@@ -468,6 +559,13 @@ namespace Mercy
                 case OrderKind.HandsOnHead: return "Hands on head";
                 case OrderKind.HandsUp: return "Hands up";
                 case OrderKind.TurnAround: return "Turn around";
+                case OrderKind.AllyFollow: return "Follow me";
+                case OrderKind.AllyHold: return "Hold here";
+                case OrderKind.AllyGoHere: return "Go here";
+                case OrderKind.AllySplit: return "Split up";
+                case OrderKind.AllyRegroup: return "Regroup";
+                case OrderKind.AllyPoint: return "Take point";
+                case OrderKind.AllyPatch: return "Patch up";
                 default: return "Let go";
             }
         }
@@ -533,7 +631,8 @@ namespace Mercy
             {
                 bool hints = Settings.Hints.Value;
                 bool showNote = hints && HasNote;
-                if (m._open == null && (m._hover == null || !hints) && !showNote) return;
+                bool hovering = m._hover != null || m._allyHover != null;
+                if (m._open == null && !m._ally && (!hovering || !hints) && !showNote) return;
 
                 EnsureStyles();
                 if (_screenW != Screen.width || _screenH != Screen.height || !Mathf.Approximately(_scale, Settings.MenuScale.Value))
@@ -546,8 +645,8 @@ namespace Mercy
                 if (showNote && _builtNote != _noteVersion) BuildNote(m);
 
                 Color saved = GUI.color;
-                if (m._open != null) DrawMenu(m);
-                else if (m._hover != null && hints) DrawHint();
+                if (m._open != null || m._ally) DrawMenu(m);
+                else if (hovering && hints) DrawHint();
                 if (showNote) DrawNote(m);
                 GUI.color = saved;
             }
@@ -657,7 +756,14 @@ namespace Mercy
                 float k = _k;
                 float pad = Pad * k, rowH = RowH * k, badge = Badge * k, gap = 8f * k;
 
-                SurrenderState s = m._open ?? m._hover;
+                SurrenderState s = m._open ?? (m._ally ? null : m._hover);
+                if (s == null && (m._ally || m._allyHover != null))
+                {
+                    AllyState a = m._ally ? m._allyAt : m._allyHover;
+                    _titleC.text = a != null ? (a.Bot?.Profile?.Nickname ?? a.Name) : "Allies";
+                    _tagC.text = !m._ally ? "ALLY" : a != null ? $"ALLY  {a.Doing}{(m._groupCount > 1 ? $"  +{m._groupCount - 1}" : "")}" : $"{m._groupCount} in earshot";
+                    _subC.text = "";
+                }
                 if (s != null)
                 {
                     _titleC.text = s.Bot?.Profile?.Nickname ?? s.Name;
@@ -671,11 +777,11 @@ namespace Mercy
                     _subC.text = "";
                 }
 
-                if (m._open == null)
+                if (m._open == null && !m._ally)
                 {
                     // The closed-menu prompt: [ / ]  Orders: Name
                     _hintKeyC.text = Settings.InteractOpensMenu.Value ? InputGuard.InteractLabel : KeyText(Settings.MenuKey.Value.MainKey);
-                    _hintC.text = s != null ? $"Orders  {s.Name}" : "";
+                    _hintC.text = s != null ? $"Orders  {s.Name}" : m._allyHover != null ? $"Orders  {m._allyHover.Name} (ally)" : "";
                     Vector2 kz = _badge.CalcSize(_hintKeyC);
                     Vector2 hz = _hint.CalcSize(_hintC);
                     float kw = Mathf.Max(badge + 4f * k, kz.x + 10f * k);
@@ -767,11 +873,11 @@ namespace Mercy
                 float w = Mathf.Min(z.x + 30f * k, Screen.width - 32f);
                 float h = 30f * k;
                 Vector2 p;
-                if (m._open != null) p = new Vector2(_panel.x, _panel.yMax + 8f * k);
+                if (m._open != null || m._ally) p = new Vector2(_panel.x, _panel.yMax + 8f * k);
                 else
                 {
                     p = Anchor(w, h);
-                    if (m._hover != null && Settings.Hints.Value) p.y += 34f * k;   // under the prompt
+                    if ((m._hover != null || m._allyHover != null) && Settings.Hints.Value) p.y += 34f * k;   // under the prompt
                 }
                 p.y = Mathf.Min(p.y, Screen.height - 16f - h);
                 _noteRect = new Rect(p.x, p.y, w, h);

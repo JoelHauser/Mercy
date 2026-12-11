@@ -219,9 +219,10 @@ namespace Mercy
 
         // Follow: a failed path is retried at most once a second (not a path solve per frame).
         internal float FollowRetryAt;
-        // 1.1.0: catching up (sprinting, hands on his head) once you are past "Follow catch-up beyond";
-        // back to a walk within FollowDistance + 2 m.
+        // 1.1.0: catching up (sprinting, arms down: HandsPose.RunArms) once you are past "Follow
+        // catch-up beyond"; back to a walk, arms up, within FollowDistance + 2 m.
         internal bool FollowCatchUp;
+        internal bool RunArmsDown;   // RunArms lowered them for the run; raises them when it ends
 
         // 1.1.0: told to Stay (or Get down) by you: until StayUntil your walking away or going out of
         // his sight doesn't count as "captor gone" (Orders.StartStay). StayAt: the spot he walks
