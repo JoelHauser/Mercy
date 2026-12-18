@@ -129,7 +129,7 @@ In the F12 menu, under **Mercy**, in seven numbered sections:
 6. **Animations**: stance, hands behind the head, kneeling styles and gestures.
 7. **Debugging**: for testing; leave it alone.
 
-Only the everyday settings are shown. Tick **Advanced settings** for the fine tuning: timings, per-order chances, pose details, and the SAIN and ORBIT options.
+Tick **Advanced settings** for the SAIN and ORBIT options and the layer priorities.
 
 ### Compatibility
 

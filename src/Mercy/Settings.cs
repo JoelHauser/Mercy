@@ -10,6 +10,14 @@ namespace Mercy
     // (stock ConfigurationManager: the Show advanced tick box; BetterBepInEx: the title-bar switch,
     // and a search always lists them). Neither menu can collapse a section, so the advanced entries
     // are also bound after the common ones of their section.
+    // 1.1.0 clean-up: about 400 advanced settings nobody needed became fixed values at what was their
+    // default (the description is kept as a comment where each is set). Same .Value reads as a setting.
+    internal sealed class Fixed<T>
+    {
+        internal readonly T Value;
+        internal Fixed(T value) { Value = value; }
+    }
+
     internal sealed class ConfigurationManagerAttributes
     {
         public bool? Browsable;
@@ -44,6 +52,8 @@ namespace Mercy
         private static ConfigurationManagerAttributes Attr(bool advanced) =>
             new ConfigurationManagerAttributes { Order = --_order, IsAdvanced = advanced ? true : (bool?)null };
 
+        private static Fixed<T> Fix<T>(T value) => new Fixed<T>(value);
+
         private static ConfigDescription Text(string text, bool advanced) =>
             new ConfigDescription(text, null, Attr(advanced));
 
@@ -70,6 +80,7 @@ namespace Mercy
                 BindAnimations(c);
                 BindDebugging(c);
                 Migrate();           // last: default changes of earlier versions
+                DropRemoved(c);      // 1.1.0: lines of the settings that are fixed values now
             }
             finally
             {
@@ -89,36 +100,8 @@ namespace Mercy
             int from = ConfigVersion.Value;
             if (from >= CurrentConfigVersion) return;
             var moved = new List<string>();
-            if (from < 19)
-            {
-                // 0.19.0: natural surrender was effectively unreachable in ordinary fights
-                // (NaturalSurrender, tools/natsim).
-                Move(EvalInterval, 5f, moved);
-                Move(PromptCheckDelay, 0.5f, moved);
-                Move(InjuryThreshold, 0.35f, moved);
-                Move(VitalThreshold, 0.4f, moved);
-                Move(PmcThreshold, 0.55f, moved);
-            }
-            if (from < 22)
-            {
-                // 0.22.0: the hands-up pose (ArmPose.ArmFrame, tools/armsim/armsim3.py): hands above the head.
-                Move(UpperArmRaise, 12f, moved);
-                Move(UpperArmForward, 25f, moved);
-                Move(ForearmForward, 12f, moved);
-                Move(ForearmInward, 8f, moved);
-            }
-            if (from < 25)
-            {
-                // 0.25.0: abandonment noticed from the cues, then a reaction time (0.24.0: 2.5-9 s).
-                Move(AbandonAssessMin, 2.5f, moved);
-                Move(AbandonAssessMax, 9f, moved);
-            }
-            if (from < 26)
-            {
-                // 1.1.0: following prisoners keep closer (Forge request: 4 m felt like being left).
-                Move(FollowDistance, 4f, moved);
-                Move(FollowTolerance, 1f, moved);
-            }
+            // 0.19.0-1.1.0 moved old defaults of settings that are fixed values since the 1.1.0 clean-up
+            // (git history has the steps). New steps go here.
             ConfigVersion.Value = CurrentConfigVersion;
             if (moved.Count > 0)
                 MercyPlugin.Log.LogInfo($"Config updated to the new defaults (values you had changed were kept): {string.Join("; ", moved)}");
@@ -130,6 +113,21 @@ namespace Mercy
             if (Mathf.Abs(e.Value - oldDefault) > 1e-4f || Mathf.Abs(now - oldDefault) < 1e-4f) return;
             e.Value = now;
             moved.Add($"{e.Definition.Key} {oldDefault:0.##} -> {now:0.##}");
+        }
+
+        // 1.1.0: a file from an earlier version keeps a line for every setting that is a fixed value
+        // now (BepInEx keeps unbound lines as orphans and writes them back). Our own sections only.
+        private static void DropRemoved(ConfigFile c)
+        {
+            Dictionary<ConfigDefinition, string> orphans;
+            try { orphans = HarmonyLib.Traverse.Create(c).Property("OrphanedEntries").GetValue<Dictionary<ConfigDefinition, string>>(); }
+            catch { return; }
+            if (orphans == null || orphans.Count == 0) return;
+            var ours = new HashSet<string> { S1, S2, S3, S4, S5, S6, S7 };
+            var drop = new List<ConfigDefinition>();
+            foreach (ConfigDefinition d in orphans.Keys) if (ours.Contains(d.Section)) drop.Add(d);
+            foreach (ConfigDefinition d in drop) orphans.Remove(d);
+            if (drop.Count > 0) MercyPlugin.Log.LogInfo($"Config: {drop.Count} line(s) of settings that are fixed values now removed from the file");
         }
 
         // ---- helpers ------------------------------------------------------------------------
@@ -144,7 +142,7 @@ namespace Mercy
         // The override applies live, to bots already met this raid too.
         internal static float EffectiveNerve(float rolled) => NerveOverride.Value ? NerveOverrideValue.Value : rolled;
 
-        internal static float Between(ConfigEntry<float> a, ConfigEntry<float> b) =>
+        internal static float Between(Fixed<float> a, Fixed<float> b) =>
             Dice.Range(Mathf.Min(a.Value, b.Value), Mathf.Max(a.Value, b.Value));
     }
 
