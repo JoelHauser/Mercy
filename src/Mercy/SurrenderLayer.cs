@@ -984,12 +984,19 @@ namespace Mercy
             Add(options, log, "walk off", Mathf.Lerp(0.8f, 1.3f, Mathf.InverseLerp(0.6f, 1.6f, s.Flee)));
             bool far = !seen || dist > 20f;
             // His own gun: still where he believes it is, close, reachable, his captor well away from it.
+            // 1.1.0 (Joel: prisoners left alone while you heal behind cover never took their guns): you out
+            // of his sight is the chance he was waiting for. Up to 15 m (was 12) and weighted as OwnGunOdds
+            // unless you can see him or the gun; what he picks here is his one choice (OwnGunChoice).
             float toGun = s.DroppedWeapon != null ? Perception.Flat(Me.Position, s.DropPosition) : 999f;
+            bool chance = !seen && Settings.OwnGunWhenUnseen.Value && s.OwnGunChoice >= 0;
             if (s.DroppedWeapon == null) log.Append("his gun: he didn't drop one; ");
+            else if (!Settings.RecoverOwnWeapon.Value) log.Append("his gun: recovering his own gun is off; ");
             else if (s.GunGone) log.Append("his gun: he saw it's gone; ");
-            else if (toGun > 12f) log.Append($"his gun: {toGun:0} m away; ");
+            else if (toGun > (chance ? 15f : 12f)) log.Append($"his gun: {toGun:0} m away; ");
             else if (!far) log.Append($"his gun: {Restraint.Name(captor)} still too close ({dist:0} m); ");
             else if (!Perception.Reachable(Me.Position, s.DropPosition)) log.Append("his gun: can't get to it; ");
+            else if (chance && Endangered(s, captor, s.DropPosition, out string gunDanger)) log.Append($"his gun: {gunDanger}; ");
+            else if (chance) Add(options, log, "get his gun (you're out of sight)", OwnGunWeight(s));
             else Add(options, log, "get his gun", 0.9f * s.Fight * (0.5f + s.Nerve));
             EquipmentSlot? kept = Arsenal.UsableGun(Me, out string keptWhy);
             if (kept == null) log.Append($"draw: {keptWhy}; ");
@@ -998,7 +1005,8 @@ namespace Mercy
             Choice chosen = Pick(options, log);
             if (Settings.LogEncounter.Value || Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo(log.ToString());
 
-            if (chosen.Name == "get his gun")
+            foreach (Choice o in options) if (o.Name == "get his gun (you're out of sight)") { s.OwnGunChoice = chosen.Name == o.Name ? 1 : -1; break; }
+            if (chosen.Name != null && chosen.Name.StartsWith("get his gun"))
             {
                 s.TEscape = now; s.EscapeKind = "goes for his gun";
                 s.MarkFlight();
@@ -1145,6 +1153,50 @@ namespace Mercy
 
         // Picking it up now would expose him: someone has him covered, or his ex-captor (in sight)
         // stands by the gun.
+        // 1.1.0 (Joel: no timer, the bot has the choice). His own gun once you're out of his sight is one
+        // weighted choice against walking off (the LeftDecide weights): braver and more aggressive men
+        // take it more often (average fight: nerve 0.2 about 7 in 10, nerve 0.9 about 8 in 10). Made once (OwnGunChoice).
+        internal static float OwnGunWeight(SurrenderState s) => 3f * Mathf.Max(0.4f, s.Fight) * (0.5f + s.Nerve);
+
+        internal static float OwnGunOdds(SurrenderState s)
+        {
+            float gun = OwnGunWeight(s);
+            float walk = Mathf.Lerp(0.8f, 1.3f, Mathf.InverseLerp(0.6f, 1.6f, s.Flee));
+            return gun / (gun + walk);
+        }
+
+        // Makes (or reads) the choice; logs it once. A roll against OwnGunOdds.
+        internal static bool ChooseOwnGun(SurrenderState s)
+        {
+            if (s.OwnGunChoice != 0) return s.OwnGunChoice > 0;
+            float odds = OwnGunOdds(s), roll = Dice.Value;
+            s.OwnGunChoice = roll < odds ? 1 : -1;
+            if (Settings.LogEscape.Value || Settings.LogDecisions.Value)
+                MercyPlugin.Log.LogInfo($"{s.Name}: you're out of his sight: {(s.OwnGunChoice > 0 ? "chooses to go back for his gun" : "chooses to leave his gun")} (odds {odds:0.00}, roll {roll:0.00}, nerve {s.Nerve:0.00})");
+            return s.OwnGunChoice > 0;
+        }
+
+        // A calm way out (left, let go, ignored; never an escape), he can't see you now, and he chose to.
+        private bool OwnGunChance(SurrenderState s)
+        {
+            if (!Settings.OwnGunWhenUnseen.Value || !s.CalmFlight || s.OwnGunChoice < 0) return false;
+            Player c = s.Captor;
+            if (Perception.Alive(c) && Perception.Sees(Me, c, Vector3.Distance(Me.Position, c.Position))) return false;
+            return ChooseOwnGun(s);
+        }
+
+        // 1.1.0: what still stops that walk: you can see him or the gun, or you stand right by it.
+        internal static bool OwnGunWatchedBy(Player captor, Player me, Vector3 gunAt, out string why)
+        {
+            why = null;
+            if (!Perception.Alive(captor)) return false;
+            Vector3 eye = Perception.Eye(captor);
+            if (Perception.Flat(captor.Position, gunAt) < 6f) { why = $"{Restraint.Name(captor)} is right by it"; return true; }
+            if ((captor.Position - gunAt).sqrMagnitude < 100f * 100f && Perception.LineClear(eye, gunAt + Vector3.up * 0.3f)) { why = $"{Restraint.Name(captor)} could see him at it"; return true; }
+            if (me != null && (captor.Position - me.Position).sqrMagnitude < 100f * 100f && Perception.LineClear(eye, Perception.Eye(me))) { why = $"{Restraint.Name(captor)} can see him"; return true; }
+            return false;
+        }
+
         private bool Endangered(SurrenderState s, Player captor, Vector3 gunAt, out string why)
         {
             why = null;
@@ -2222,6 +2274,9 @@ namespace Mercy
             bool fetch = s.RecoverTries < 2;
             // What he believes: unless he saw it gone, his gun is where he dropped it.
             string refuse = null;
+            // 1.1.0: left or let go (not an escape), you out of his sight, and he chose to go back for it:
+            // where he last saw you doesn't bar his own gun while you can't see him or it.
+            bool unseenChance = s.DroppedWeapon != null && OwnGunChance(s);
             if (s.DroppedWeapon != null)
             {
                 if (ownInArea) refuse = $"it lies where he was held (off limits for {lockUntil - Time.time:0} s more)";
@@ -2229,9 +2284,10 @@ namespace Mercy
                 else if (!Settings.RecoverOwnWeapon.Value) refuse = "recovering his own gun is off";
                 else if (s.Skip.Contains(s.DroppedWeapon)) refuse = "failed to get it before";
                 else if (s.GunGone) refuse = "he saw it's gone";
-                else if (Vector3.Distance(s.DropPosition, s.CaptorLastSeen) <= Settings.AvoidRadius.Value) refuse = $"{Vector3.Distance(s.DropPosition, s.CaptorLastSeen):0} m from where he last saw his captor";
+                else if (unseenChance && OwnGunWatchedBy(s.Captor, Me, s.DropPosition, out string watched)) refuse = watched;
+                else if (!unseenChance && Vector3.Distance(s.DropPosition, s.CaptorLastSeen) <= Settings.AvoidRadius.Value) refuse = $"{Vector3.Distance(s.DropPosition, s.CaptorLastSeen):0} m from where he last saw his captor";
                 else if (!Perception.PathTo(Me.Position, s.DropPosition, out Vector3[] gunPath, out string noPath)) refuse = $"no route ({noPath})";
-                else if (Perception.RoutePassesNear(gunPath, s.CaptorLastSeen, 8f)) refuse = "the way there passes where he last saw his captor";
+                else if (!unseenChance && Perception.RoutePassesNear(gunPath, s.CaptorLastSeen, 8f)) refuse = "the way there passes where he last saw his captor";
                 if (refuse != null) Escape.LogRefusal(s, $"{His(s)} {s.DroppedWeapon.ShortName.Localized()}", refuse);
             }
             if (s.DroppedWeapon != null && refuse == null)

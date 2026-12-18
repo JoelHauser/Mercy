@@ -61,7 +61,7 @@ namespace Mercy
         // ---- what he needs ----------------------------------------------------------------
 
         // pass 0 heavy bleeding, 1 bleeding, 2 fracture, 3 wounded (< 70 %), 4 destroyed limb.
-        private static string NeedAt(IHealthController h, EBodyPart part, int pass)
+        private static string NeedAt(IHealthController h, EBodyPart part, int pass, float woundBelow)
         {
             switch (pass)
             {
@@ -72,14 +72,14 @@ namespace Mercy
                 {
                     if (h.IsBodyPartDestroyed(part)) return null;
                     ValueStruct v = h.GetBodyPartHealth(part);
-                    return v.Maximum > 0f && v.Current / v.Maximum < 0.7f ? "wounds" : null;
+                    return v.Maximum > 0f && v.Current / v.Maximum < woundBelow ? "wounds" : null;
                 }
                 default: return h.IsBodyPartDestroyed(part) ? "destroyed limb" : null;
             }
         }
 
         // The worst need that one of these items treats (head and chest first within each kind).
-        private static bool Pick(Player bot, List<Meds> items, out Meds item, out EBodyPart part, out string need, out bool anyNeed)
+        private static bool Pick(Player bot, List<Meds> items, out Meds item, out EBodyPart part, out string need, out bool anyNeed, float woundBelow = 0.7f, List<Item> skip = null)
         {
             item = null; part = EBodyPart.Common; need = null; anyNeed = false;
             IHealthController h = bot?.HealthController;
@@ -88,12 +88,12 @@ namespace Mercy
             {
                 foreach (EBodyPart p in Parts)
                 {
-                    string n = NeedAt(h, p, pass);
+                    string n = NeedAt(h, p, pass, woundBelow);
                     if (n == null) continue;
                     anyNeed = true;
                     foreach (Meds m in items)
                     {
-                        if (m == null || !Treats(m) || !Cures(m, pass) || !h.CanApplyItem(m, p)) continue;
+                        if (m == null || (skip != null && skip.Contains(m)) || !Treats(m) || !Cures(m, pass) || !h.CanApplyItem(m, p)) continue;
                         item = m; part = p; need = n;
                         return true;
                     }
@@ -180,6 +180,20 @@ namespace Mercy
             try { return Mathf.Clamp(m.GetItemComponent<HealthEffectsComponent>()?.UseTime ?? 5f, 1f, 30f); }
             catch { return 5f; }
         }
+
+        // 2026-12-11 (Joel: Patch up should heal as much as he can): an ally's next treatment, worst
+        // first, wounds topped up to 95 % (not the 70 % a prisoner stops at), destroyed limbs last.
+        internal static bool PickForAlly(Player bot, List<Item> skip, out Meds item, out EBodyPart part, out string need, out bool anyNeed)
+        {
+            HisKit(bot);
+            bool ok = Pick(bot, Kit, out item, out part, out need, out anyNeed, 0.95f, skip);
+            Kit.Clear();
+            return ok;
+        }
+
+        internal static float UseSeconds(Meds m) => UseTime(m);
+
+        internal static string PartName(EBodyPart p) => Part(p);
 
         internal static string Name(Item it) => it?.ShortName?.Localized() ?? "meds";
 

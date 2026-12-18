@@ -69,6 +69,7 @@ namespace Mercy
         internal static ConfigEntry<float> QuickHandBackDistance;
         internal static ConfigEntry<float> QuickHandBackSeconds;
         internal static ConfigEntry<float> AvoidRadius;
+        internal static ConfigEntry<bool> OwnGunWhenUnseen;
         internal static ConfigEntry<float> ScavengeRadius;
         internal static ConfigEntry<float> ScavengeAvoid;
         internal static ConfigEntry<float> RecoveryTimeout;
@@ -205,6 +206,8 @@ namespace Mercy
                 Range("With quick hand-back on: his own AI has him after this long on his way, whatever the distance.", 1f, 30f, true));
             AvoidRadius = c.Bind(S4, "Own gun: keep away from you (m)", 20f,
                 Range("He only goes back for his gun if you are at least this far from it.", 0f, 100f, true));
+            OwnGunWhenUnseen = c.Bind(S4, "Own gun: may go back when you are out of sight", true,
+                Text("A man you left or let go (not one who escaped) chooses, the moment you're out of his sight, whether to go back for his own gun: braver men more often. Never while you can see him or the gun. Off: he never goes near where he last saw you.", true));
             ScavengeRadius = c.Bind(S4, "Other guns: search radius (m)", 60f,
                 Range("How far he looks for another gun.", 5f, 200f, true));
             ScavengeAvoid = c.Bind(S4, "Other guns: keep away from you (m)", 20f,

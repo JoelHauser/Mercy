@@ -64,6 +64,15 @@ namespace Mercy
             internal int FetchTries;
             internal List<Item> FetchSkip;
             internal string FetchNote;
+            // 1.1.0: his own dropped gun and how he left (Calm: left, let go or ignored; not an escape),
+            // and when he last saw his ex-captor (TryOwnGun).
+            internal Item OwnGun;
+            internal Vector3 OwnGunAt;
+            internal bool Calm;
+            internal bool SeesCaptor;      // this sample
+            internal int OwnGunChoice;     // as SurrenderState.OwnGunChoice
+            internal float OwnGunOdds;
+            internal string Label;
         }
 
         private static readonly Dictionary<Player, Entry> Entries = new Dictionary<Player, Entry>();
@@ -121,7 +130,13 @@ namespace Mercy
                 HeldAt = s.HeldSet ? s.HeldAt : (s.DropPosition != Vector3.zero ? s.DropPosition : p.Position),
                 ThreatAt = s.CaptorLastSeen != Vector3.zero ? s.CaptorLastSeen : (s.HeldSet ? s.HeldAt : p.Position),
                 ThreatVel = s.CaptorLastVel,
-                Since = now, Until = now + secs, Next = now + 1f
+                Since = now, Until = now + secs, Next = now + 1f,
+                OwnGun = s.DroppedWeapon != null && !s.GunGone && Settings.RecoverOwnWeapon.Value ? s.DroppedWeapon : null,
+                OwnGunAt = s.DropPosition,
+                Calm = s.CalmFlight,
+                OwnGunChoice = s.OwnGunChoice,
+                OwnGunOdds = SurrenderLogic.OwnGunOdds(s),
+                Label = $"nerve {s.Nerve:0.00}"
             };
             Entries[p] = e;
             if (Settings.LogEscape.Value)
@@ -174,7 +189,8 @@ namespace Mercy
             Player p = e.Bot;
             // What he perceives of his ex-captor (and only that).
             Player c = e.Captor;
-            if (Perception.Alive(c) && Perception.Sees(p, c, Vector3.Distance(p.Position, c.Position)))
+            e.SeesCaptor = Perception.Alive(c) && Perception.Sees(p, c, Vector3.Distance(p.Position, c.Position));
+            if (e.SeesCaptor)
             {
                 e.ThreatAt = c.Position;
                 e.ThreatVel = FlatVelocity(c);
@@ -275,6 +291,12 @@ namespace Mercy
             if (now - h.FireAt < 4f || (o?.Memory != null && o.Memory.IsUnderFire)) return false;
             if (e.FetchRange <= 0f) e.FetchRange = FetchRangeFor(p, h);
             if (!Perception.TakeHeavy()) { e.NextFetchLook = now + 0.25f; return false; }
+            // 1.1.0: his own gun first, by its own rules (TryOwnGun); while it waits for its chance, nothing else.
+            switch (TryOwnGun(e, p, now))
+            {
+                case OwnGunTry.Started: return true;
+                case OwnGunTry.Waits: return false;
+            }
             Item gun = Arsenal.FindWeapon(p, p.Position, 0f, e.FetchRange, e.FetchSkip, out Vector3 at);
             if (gun == null) return false;
             string name = gun.ShortName.Localized();
@@ -306,6 +328,64 @@ namespace Mercy
             e.Why = $"fetches a {name} {d:0} m away (his reach {e.FetchRange:0} m)";
             if (Settings.LogEscape.Value) MercyPlugin.Log.LogInfo($"{e.Name}: unarmed, out of his ex-captor's sight: {e.Why}");
             return true;
+        }
+
+        private enum OwnGunTry { None, Waits, Started }
+
+        // 1.1.0 (Joel: a prisoner left while you heal behind cover wandered off and stayed unarmed). A man
+        // you left or let go (never an escape) chooses once, when you're out of his sight and can see neither
+        // him nor the gun nor stand by it, whether to go back for his own gun (SurrenderLogic.OwnGunOdds).
+        // He knows where it lies, so no line of sight to it is needed, and where he last saw you no longer
+        // bars the route (before: refused every time, as you were last seen beside it). Reach: 30 m or
+        // his own fetch reach if longer; the walk at most 1.5x that.
+        private static OwnGunTry TryOwnGun(Entry e, Player p, float now)
+        {
+            Item gun = e.OwnGun;
+            if (gun == null || !e.Calm || !Settings.OwnGunWhenUnseen.Value || e.OwnGunChoice < 0) return OwnGunTry.None;
+            if (e.FetchSkip != null && e.FetchSkip.Contains(gun)) { e.OwnGun = null; return OwnGunTry.None; }
+            string name = gun.ShortName.Localized();
+            if (!Arsenal.Locate(gun, e.OwnGunAt, 3f, out Vector3 at)) { e.OwnGun = null; FetchNote(e, $"his {name} isn't where he left it any more"); return OwnGunTry.None; }
+            float reach = Mathf.Max(30f, e.FetchRange);
+            float d = Perception.Flat(p.Position, at);
+            if (d > reach) { FetchNote(e, $"his {name} is {d:0} m away (his reach {reach:0} m): not now"); return OwnGunTry.None; }
+            if (e.SeesCaptor) { FetchNote(e, $"his {name} {d:0} m away, but he can see {Restraint.Name(e.Captor)}: waits"); return OwnGunTry.Waits; }
+            if (SurrenderLogic.OwnGunWatchedBy(e.Captor, p, at, out string watched)) { FetchNote(e, $"his {name} {d:0} m away, but {watched}: waits"); return OwnGunTry.Waits; }
+            if (e.OwnGunChoice == 0)
+            {
+                float roll = Dice.Value;
+                e.OwnGunChoice = roll < e.OwnGunOdds ? 1 : -1;
+                if (Settings.LogEscape.Value || Settings.LogDecisions.Value)
+                    MercyPlugin.Log.LogInfo($"{e.Name}: you're out of his sight: {(e.OwnGunChoice > 0 ? "chooses to go back for his gun" : "chooses to leave his gun")} (odds {e.OwnGunOdds:0.00}, roll {roll:0.00}, {e.Label})");
+            }
+            if (e.OwnGunChoice < 0)
+            {
+                (e.FetchSkip ?? (e.FetchSkip = new List<Item>(2))).Add(gun);   // his choice stands: not picked up as "a gun nearby" either
+                e.OwnGun = null;
+                return OwnGunTry.None;
+            }
+            if (!Perception.PathTo(p.Position, at, out Vector3[] path, out string np))
+            {
+                (e.FetchSkip ?? (e.FetchSkip = new List<Item>(2))).Add(gun);
+                e.OwnGun = null;
+                FetchNote(e, $"his {name} {d:0} m away, no route ({np}): leaves it");
+                return OwnGunTry.None;
+            }
+            float walk = Captors.PathLength(path);
+            if (walk > Mathf.Max(reach * 1.5f, 2f * d + 2f))
+            {
+                (e.FetchSkip ?? (e.FetchSkip = new List<Item>(2))).Add(gun);
+                e.OwnGun = null;
+                FetchNote(e, $"his {name} {d:0} m away, but the way round is {walk:0} m: leaves it");
+                return OwnGunTry.None;
+            }
+            e.Fetch = true;
+            e.Active = true;
+            e.FetchGun = gun;
+            e.FetchAt = at;
+            e.FetchTries++;
+            e.Why = $"goes back for his {name} {d:0} m away";
+            if (Settings.LogEscape.Value) MercyPlugin.Log.LogInfo($"{e.Name}: unarmed, out of his ex-captor's sight: {e.Why}");
+            return OwnGunTry.Started;
         }
 
         internal static bool Fetching(Player p, out Item gun, out Vector3 at)
