@@ -30,6 +30,13 @@ In the release (each item verified in raid 2026-12-10, FIKA install, unless mark
   spot doesn't bar it. No: his gun is skipped for the rest of that release. Still barred: escapes (not
   CalmFlight), you able to see him or the gun, you within 6 m of it. Setting `Own gun: may go back when you
   are out of sight` (on). Built 2026-12-18, not yet run in game.
+- Settings clean-up (Joel 2026-12-18: 400+ hidden settings, most not needed): 398 advanced settings became
+  `Fixed<T>` values at their defaults (Settings.cs; description kept as a comment). Bound now: 56 everyday +
+  7 advanced (SAIN personality/suppression, ORBIT keep awake, both layer priorities, nerve override pair);
+  promoted to everyday: Boss base chance, Bot-held prisoners at once, Own gun: may go back when you are out
+  of sight. Settings.Migrate's old steps dropped (all moved Fixed values). Settings.DropRemoved removes the
+  orphaned lines from an older cfg on first start. Joel's two cfgs differed from defaults only in everyday
+  keys (debug keys, overlay, scenario tools + key), so nothing of his is lost. Release DLL 92F5F529.
 - Truce fix (from the allies raids, applies to every truce): a truce ended by a hit or a kill now
   makes each side an enemy at once (`Truce.TurnOn`: lifts the scenario observer override, clears
   the ignore flag, `BotsGroup.AddEnemy`). Seen working in the allies raid 2026-12-11.

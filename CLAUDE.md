@@ -115,8 +115,11 @@ dotnet build src\Mercy\Mercy.csproj -c Debug -p:SPTPath=H:\SPT4.1.X   # compile 
 **Config**
 - BepInEx section/key names must not contain `= \ " ' [ ]` (a throw in Awake kills the plugin
   silently; pack.ps1 checks). Seven sections (0.28.0), one file each (`Settings.1General.cs` ..
-  `Settings.7Debugging.cs`), bound in display order: common first, tuning/diagnostics `advanced`
-  (hidden until Show advanced; neither F12 menu can collapse a section). Renaming or moving a key
+  `Settings.7Debugging.cs`), bound in display order. 1.1.0 clean-up (Joel): only ~63 settings are bound
+  (56 everyday + 7 advanced: SAIN/ORBIT, layer priorities, nerve override). Every other tuning value is a
+  `Fixed<T>` (`X = Fix(default);`, its old description as a comment above it); don't add new settings
+  unless Joel asks, and don't turn a Fixed back into `c.Bind` without his word. `Settings.DropRemoved`
+  strips the old lines from existing cfgs. Renaming or moving a key
   needs a row in `Settings.Layout.cs` `Moves` (Joel's values live in the old keys). Changed defaults
   migrate through `Settings.Migrate` (Settings.cs) only where still at the old default.
 - Never write Joel's cfg yourself from a read that may have failed.

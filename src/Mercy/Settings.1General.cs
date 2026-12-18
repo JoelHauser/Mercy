@@ -19,10 +19,10 @@ namespace Mercy
         internal static ConfigEntry<bool> IncludeBosses;
         internal static ConfigEntry<bool> SainPersonality;
         internal static ConfigEntry<bool> SainSuppression;
-        internal static ConfigEntry<bool> ReleaseSainControl;
-        internal static ConfigEntry<bool> PauseWhenAsleep;
+        internal static Fixed<bool> ReleaseSainControl;
+        internal static Fixed<bool> PauseWhenAsleep;
         internal static ConfigEntry<bool> OrbitKeepAwake;
-        internal static ConfigEntry<bool> FixStaleWeapon;
+        internal static Fixed<bool> FixStaleWeapon;
         internal static ConfigEntry<int> LayerPriority;
         internal static ConfigEntry<int> CaptorPriority;
 
@@ -46,14 +46,18 @@ namespace Mercy
                 Text("Cowards and Timmys give up sooner and run more; Chads and GigaChads hold out and fight more. No effect without SAIN.", true));
             SainSuppression = c.Bind(S1, "SAIN: use suppression", true,
                 Text("Counts SAIN's suppression level as well as the game's own incoming-fire signal (the higher one is used). No effect without SAIN.", true));
-            ReleaseSainControl = c.Bind(S1, "SAIN: take control while held", true,
-                Text("SAIN would keep steering a bot whose SAIN layer was active when he gave up. On: SAIN is told to stand down while he is held. No effect without SAIN.", true));
-            PauseWhenAsleep = c.Bind(S1, "Pause while a bot is asleep", true,
-                Text("If another mod (ORBIT's Ghost Mode) puts a held bot to sleep, he drops any plan to fetch a gun and decides again when he wakes.", true));
+            // SAIN: take control while held: SAIN would keep steering a bot whose SAIN layer was active when he
+            // gave up. On: SAIN is told to stand down while he is held. No effect without SAIN.
+            ReleaseSainControl = Fix(true);
+            // Pause while a bot is asleep: If another mod (ORBIT's Ghost Mode) puts a held bot to sleep, he drops
+            // any plan to fetch a gun and decides again when he wakes.
+            PauseWhenAsleep = Fix(true);
             OrbitKeepAwake = c.Bind(S1, "ORBIT: keep encounters awake", true,
                 Text("While a bot holds a prisoner, ORBIT is asked not to put those two to sleep, and allowed again when it ends. Nobody is woken up. Needs ORBIT 3.1.1 or later.", true));
-            FixStaleWeapon = c.Bind(S1, "Disarmed bots know they are unarmed", true,
-                Text("The game keeps treating a bot's dropped gun as his loaded weapon, so other AI (SAIN) sent disarmed men to fight or throw grenades. On: a bot this mod disarmed reads as having no ammo until a gun is back in his hands.", true));
+            // Disarmed bots know they are unarmed: The game keeps treating a bot's dropped gun as his loaded
+            // weapon, so other AI (SAIN) sent disarmed men to fight or throw grenades. On: a bot this mod disarmed
+            // reads as having no ammo until a gun is back in his hands.
+            FixStaleWeapon = Fix(true);
             LayerPriority = c.Bind(S1, "Surrender layer priority (restart)", 95,
                 IntRange("BigBrain priority of a held bot's behaviour. SAIN uses 20-24 and 80, ORBIT 19. Needs a game restart.", 1, 200, true));
             CaptorPriority = c.Bind(S1, "Captor layer priority (restart)", 70,
