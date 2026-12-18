@@ -762,8 +762,13 @@ namespace Mercy
                 {
                     try
                     {
+#if ALLIES
                         if (Settings.TreatedFriendly.Value) Truce.Friendly(p, s.TruceWith, 0f, "you treated him and let him go");
                         else if (Settings.TreatedTruce.Value > 0f) Truce.Friendly(p, s.TruceWith, Settings.TreatedTruce.Value, "you treated him and let him go");
+#else
+                        // Without allies (they ship later): the plain truce with you, him only, no notice.
+                        if (Settings.TreatedTruce.Value > 0f) Truce.Between(p, s.TruceWith, Settings.TreatedTruce.Value, "you treated him and let him go");
+#endif
                     }
                     catch (System.Exception e) { MercyPlugin.Report("truce", e); }
                 }

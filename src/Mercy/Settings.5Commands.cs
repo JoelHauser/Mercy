@@ -46,6 +46,7 @@ namespace Mercy
         internal static ConfigEntry<bool> TakeDroppedMeds;
         internal static ConfigEntry<bool> TreatedTrust;
         internal static ConfigEntry<float> TreatedTruce;
+#if ALLIES
         internal static ConfigEntry<bool> TreatedFriendly;
         internal static ConfigEntry<bool> AlliesEnabled;
         internal static ConfigEntry<bool> AllyLoot;
@@ -56,6 +57,7 @@ namespace Mercy
         internal static ConfigEntry<float> AllyBetrayal;
         internal static ConfigEntry<float> AllyLootValue;
         internal static ConfigEntry<int> AllyPriority;
+#endif
         internal static ConfigEntry<float> DropItemDelay;
         internal static ConfigEntry<bool> KneelHandsOnHead;
         internal static ConfigEntry<bool> TurnFromKneeling;
@@ -131,7 +133,11 @@ namespace Mercy
             TakeDroppedMeds = c.Bind(S5, "Prisoners take meds you drop", true,
                 Text("Meds you drop near a prisoner: he decides himself whether to pick them up and use them (more likely the worse he's hurt).", true));
             TreatedTrust = c.Bind(S5, "Treated prisoners trust you", true,
+#if ALLIES
                 Text("A man treated with your meds tries less to escape, waits longer when told to stay, and is friendly after you let him go (see Treated: friendly for the rest of the raid).", true));
+#else
+                Text("A man treated with your meds tries less to escape, waits longer when told to stay, and holds his fire at you for a while after you let him go (see Treated: truce after release).", true));
+#endif
             PartialCompliance = c.Bind(S5, "Prisoners may keep a weapon", true,
                 Text("Drop your weapons covers every gun and his knife. Each time he decides whether to give up all of them or quietly keep one (a sidearm or knife first). Off: he always drops everything.", true));
             BotVoice = c.Bind(S5, "Bot voice lines", true,
@@ -157,6 +163,9 @@ namespace Mercy
             MoveThereRange = c.Bind(S5, "Move there range (m)", 30f,
                 Range("How far from him the spot for Move there may be.", 5f, 60f, true));
             TreatedTruce = c.Bind(S5, "Treated: truce after release (s)", 120f,
+#if !ALLIES
+                Range("After you let go a man you treated, he and you don't fire at each other for this long. Ends at once if either hits the other. 0: no truce.", 0f, 600f, true));
+#else
                 Range("Used only with 'Treated: friendly for the rest of the raid' off: after you let go a man you treated, he and you don't fire at each other for this long. Ends at once if either hits the other. 0: no truce.", 0f, 600f, true));
             TreatedFriendly = c.Bind(S5, "Treated: friendly for the rest of the raid", true,
                 Text("Let go a man you treated with your meds and he is friendly to you for the rest of the raid (a notification says so). Ends if either of you shoots the other.", false));
@@ -178,6 +187,7 @@ namespace Mercy
                 Range("Loose or body items worth less than this (handbook roubles) are left, apart from guns he lacks and meds.", 0f, 200000f, true));
             AllyPriority = c.Bind(S5, "Allies: layer priority (restart)", 26,
                 IntRange("Above SAIN's combat layers (20-24) and ORBIT (19), below SAIN's avoid-threat layer (80).", 1, 79, true));
+#endif
             DropItemDelay = c.Bind(S5, "Time per dropped item (s)", 0.4f,
                 Range("How long each item takes when he drops his kit.", 0.1f, 3f, true));
             KneelHandsOnHead = c.Bind(S5, "Get down puts hands on head", true,

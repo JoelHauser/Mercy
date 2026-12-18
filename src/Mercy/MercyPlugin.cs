@@ -88,9 +88,11 @@ namespace Mercy
             ScenarioStaging.RegisterLayers(Brains, Mathf.Min(200, Settings.LayerPriority.Value + 3));
             // Allies (2026-12-10): above SAIN's combat layers and ORBIT, below avoid-threat (80) and
             // every other layer of ours. Inert unless Allies has this bot (and no fight on).
+#if ALLIES
             int ally = Mathf.Clamp(Settings.AllyPriority.Value, 1, Mathf.Min(79, Settings.CaptorPriority.Value - 1));
             Allies.RegisterLayers(Brains, ally);
             if (BossLayersRegistered) Allies.RegisterLayers(BossBrains, ally);
+#endif
             _teardown.Add(ScenarioStaging.Clear);
             _teardown.Add(LootingBotsAdapter.Reset);
             _teardown.Add(SurrenderRegistry.Clear);

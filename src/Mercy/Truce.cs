@@ -292,11 +292,7 @@ namespace Mercy
                 Ended.Add(id);
                 Announce("hostile again");
                 Prune();
-                IPlayer person = k.IsAI ? (IPlayer)k.AIData?.BotOwner : k;
-                foreach (Player m in squad)
-                {
-                    try { if (person != null) m.AIData?.BotOwner?.BotsGroup?.AddEnemy(person, EBotEnemyCause.addPlayer); } catch { }
-                }
+                foreach (Player m in squad) TurnOn(m, k);
                 MercyPlugin.Log.LogInfo($"Truce: ENDED: {Restraint.Name(k)} killed {Restraint.Name(dead)}; his squad ({squad.Count} left) turns on {Restraint.Name(k)} at once");
             }
             catch (System.Exception e) { MercyPlugin.Report("truce death", e); }
@@ -316,12 +312,14 @@ namespace Mercy
                 return;
             }
             bool ended = false;
+            Turning.Clear();
             for (int i = Pairs.Count - 1; i >= 0; i--)
             {
                 Pair p = Pairs[i];
                 if ((p.Holder == victim && p.Other == shooter) || (p.Holder == shooter && p.Other == victim))
                 {
                     if (p.Friend > 0) Ended.Add(p.Friend);
+                    Turning.Add(p);
                     Pairs.RemoveAt(i);
                     ended = true;
                 }
@@ -330,10 +328,38 @@ namespace Mercy
             // A friendly squad ends together: hit one of them (or be hit by one) and all turn.
             if (Ended.Count > 0)
                 for (int i = Pairs.Count - 1; i >= 0; i--)
-                    if (Ended.Contains(Pairs[i].Friend)) Pairs.RemoveAt(i);
+                    if (Ended.Contains(Pairs[i].Friend)) { Turning.Add(Pairs[i]); Pairs.RemoveAt(i); }
             Announce("hostile again");
             Prune();
+            // 2026-12-11 (Joel: "they don't shoot back once they turn hostile"): the raid log showed
+            // the squad reading "no enemy targeted" for a minute after the hit. Their hit reaction
+            // had run into the truce's own target block, and nothing re-armed it. Each of them now
+            // takes the other side as an enemy at once.
+            for (int i = 0; i < Turning.Count; i++) TurnOn(Turning[i].Holder, Turning[i].Other);
+            Turning.Clear();
             MercyPlugin.Log.LogInfo($"Truce: ENDED: {Restraint.Name(shooter)} hit {Restraint.Name(victim)}; {Restraint.Name(victim)} may defend himself (his own AI)");
+        }
+
+        private static readonly List<Pair> Turning = new List<Pair>(8);
+
+        // A bot whose truce with the other ended in violence: the other is his enemy now. The
+        // scenario's observer override on the other goes, the game's ignore flag on him is cleared
+        // (unless a restraint owns it), and his group adds him (the game's own path, as a hit would).
+        internal static void TurnOn(Player bot, Player other)
+        {
+            if (bot == null || other == null || bot == other || !bot.IsAI || !Perception.Alive(bot) || !Perception.Alive(other)) return;
+            try
+            {
+                BotOwner o = bot.AIData?.BotOwner;
+                if (o == null) return;
+                ScenarioShield.LiftFor(bot, other);
+                IPlayer person = other.IsAI ? (IPlayer)other.AIData?.BotOwner : other;
+                if (person == null) return;
+                o.BotsGroup?.AddEnemy(person, EBotEnemyCause.addPlayer);
+                EnemyInfo info = Perception.InfoAbout(o, other);
+                if (info != null && info.IgnoreUntilAggression && !Restraint.HoldsFire(bot, person)) info.SetIgnoreState(false);
+            }
+            catch (System.Exception e) { MercyPlugin.Report("truce turn", e); }
         }
 
         // Every 0.5 s (Restraint.Tick): dead or re-held partners, and the time limit.

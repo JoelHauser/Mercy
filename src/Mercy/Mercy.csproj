@@ -22,6 +22,15 @@
     <BigBrainDll Condition="'$(BigBrainDll)' == ''">$(PluginDeployDir)\DrakiaXYZ-BigBrain.dll</BigBrainDll>
   </PropertyGroup>
 
+  <!-- Allies (friendly squads, ally menu) ship in a later update: -p:Allies=true builds them in;
+       the default build compiles AlliesOff.cs in their place. -->
+  <PropertyGroup Condition="'$(Allies)' == 'true'">
+    <DefineConstants>$(DefineConstants);ALLIES</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Allies)' != 'true'">
+    <Compile Remove="Allies.cs;AllyTalk.cs" />
+  </ItemGroup>
+
   <Target Name="ValidatePaths" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(BepInExCore)\BepInEx.dll')"
            Text="SPTPath ('$(SPTPath)') is not an SPT install root: no BepInEx\core\BepInEx.dll." />

@@ -103,6 +103,9 @@ namespace Mercy
         // didn't know.
         internal Vector3 CaptorLastSeen;
         internal float CaptorHiddenSince = -1f;
+        // 1.1.0: his one choice about his own gun once you're out of his sight (SurrenderLogic.ChooseOwnGun):
+        // 0 not made yet, 1 he goes back for it, -1 he leaves it. Made once per time he is left or let go.
+        internal int OwnGunChoice;
         internal bool CaptorSeen;           // this check: a clear line to his captor (presence: he knows he's there)
         // 0.15.0: the captor inside what his eyes can reach (gaze limits from his planted body when
         // kneeling). False for a man behind a kneeling prisoner: present, heard, but not watched;
@@ -610,7 +613,7 @@ namespace Mercy
         {
             Phase old = Phase;
             Phase = p;
-            if (p == Phase.HandsUp) { CalmFlight = false; FaceThreat = null; EquipLogged = false; LastRefused = null; }
+            if (p == Phase.HandsUp) { CalmFlight = false; FaceThreat = null; EquipLogged = false; LastRefused = null; OwnGunChoice = 0; }
             if (p != Phase.HandsUp)
             {
                 Gestures.Cancel(this, $"now {p}");

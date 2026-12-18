@@ -4,13 +4,14 @@ Update this file at every task boundary (replace, don't append a transcript). Us
 exactly: **implemented** / **build passed** / **simulation passed** / **verified in raid** (log or
 Joel's eyes). Release history lives in `docs/history/`.
 
-Last updated: 2026-12-11 ~01:10 (1.1.0 tested in raid 2026-12-10, allies added; LEAVING OFF: scenario spawn stall, see "Objective in progress").
+Last updated: 2026-12-11 ~13:20 (scenario spawn stall solved: NVIDIA cap + Smooth Motion, not Mercy; next: allies checklist).
 
 ## State of the code
 
 | Version | Where | Level |
 |---|---|---|
 | 1.1.0 (in progress, version stays 1.1.0 by Joel's call) | main (this commit); Joel tests in **H:/SPT4.1.X FIKA** (loads faster), which is currently on E7F44475 (first ally build) for a spawn A/B test; the latest build of this code (58A965CA) was installed there before | 1.1.0 checklist mostly **verified in raid** 2026-12-10 (FIKA install): menu, Move there, Patch yourself up + dropped meds (after two fixes: GetRootItem only climbs merged containers -> Carried used IsChildOf; meds must list the DamageEffect: Medic.Cures), give-back of unused meds, trust x0.60, Follow catch-up with arms down (Joel: works as intended), friendly truce + bottom-right notification fired. **Allies** (docs/plans/1.2.0-allies.md, Allies.cs) **build passed**; first ally raid verified joins / Take point / Split up / Regroup orders; movement rework (heading from your movement, settle/sprint hysteresis, 2.5 m personal space), Take point = his own AI, kill-turns-squad (Truce.OnDeath) and the spawn LoadState diagnostic NOT yet seen working in game |
+| 1.1.0 | main, tag v1.1.0, GitHub release (Latest) 2026-12-18; installed in H:/SPT4.1.X + FIKA (DLL 36C3DC35) | prisoner meds, Patch yourself up, Move there, Stay/Follow fixes, truce fix, own gun when you're out of sight (one choice); allies left out (compile switch). Run in game 2026-12-10/11 except the 120 s treated truce and the out-of-sight gun choice |
 | 1.0.0 | main, tag v1.0.0, GitHub release (Latest) 2026-11-22; packed + installed 2026-11-22 (hash-verified; 0.31.8 DLL + cfg in that session scratchpad `backup-0.31.8`) | 0.31.8 code with the version bumped; 0.31.8 verified in raid (log, 2026-11-22, COMET 1.0.0 on): 8 natural surrenders, 3 bot custodies, 1 clean walk-up (8.5 m), 1 straight-line gun fetch, 0 Mercy/COMET warnings, 0 leaks. Still unseen: the walk-up `stuck (...)` detail (no stall happened) and the fetch detour/door paths |
 | 0.31.8 | main (committed + pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.7 DLL + cfg in that session scratchpad `backup-0.31.7`) | build passed; gun fetch route-length rule, door waits in fetch/keep-away stall clocks, captor walk-up stall diagnostics; COMET recognition checked (no change); not run in game |
 | 0.31.7 | main @ da7051d (pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.6 DLL + cfg in that session scratchpad `backup-0.31.6`) | build passed; COMET 1.0.0 compatibility: CometAdapter keeps COMET movement recovery off bots a Mercy layer drives (lookup replayed on installed COMET.dll); notes releases-0.31.md, docs/engine/integrations.md; verified in raid with COMET 1.0.0 (log, 2026-11-22): COMET escape runs and captor walk-ups uninterrupted, 0 leaks/errors |
@@ -40,21 +41,40 @@ No GitHub release exists for any version. Joel decides commits/pushes.
 
 ## Objective in progress
 
-**LEAVING OFF HERE (2026-12-11 ~01:10)**: debug scenario spawns stall in the FIKA install.
-- Symptom: Mercy scenarios ask for bots; profiles take 11-88 s or never arrive within the 30 s
-  timeout. Started ~00:15-00:20 on 2026-12-11; worked all evening before (1-3 s).
-- NOT Mercy's code (proven twice): the pre-ally build 2B644C3D (spawned fine at 23:49) and the first
-  ally build E7F44475 (spawned a PMC squad at 00:10) both stall now. No spawn code changed since e861f1a.
-- Not Smoker, not ODT-EngineFixes (stalled with both removed; Smoker is still out of the FIKA install,
-  ODT is back in). Server is fine: the scenario timeout diagnostic (ScenarioSpawner.LoadState) showed
-  338 profiles cached and all 4 bots stuck **loading gear models** (BotProfileClient.CreateProfile ->
-  ObjectsFactory.LoadBundlesAndCreatePools), frame 17 ms, Joel plays with AI amount none.
-- Changed around then: Joel's graphics settings (FIKA SPT_Runtime/user/sptSettings/Graphics.ini written
-  00:17:16; MipStreaming was false: turning it on halved the wait but didn't fix it; buffer/IO 32/768 vs
-  main install 48/1024, SSR Ultra, LodBias 3.5). Joel doubts a graphics cause.
-- Next: (1) the same PMC squad scenario in the main install H:/SPT4.1.X (old Mercy, untouched
-  graphics) to split FIKA-install vs PC/game-wide; (2) PC restart; (3) then reinstall the latest
-  build (58A965CA = this commit) in the FIKA install.
+**Scenario spawn stall: SOLVED 2026-12-11 13:16 (not Mercy; PC settings).** NVIDIA Smooth Motion (on in the
+driver profile since at least 2026-06-01) plus a 120 fps cap in the NVIDIA Control Panel = 60 real fps. Outside
+loading screens Diz.Jobs.JobScheduler skips its work while end-of-frame -> LateUpdate >= 1000 / in-game fps
+limit (120 -> 8 ms), and bundle loads step through it, so every mid-raid gear load crawled.
+
+| Run (in-game limit 120) | Real fps | Measured / target | Result |
+|---|---|---|---|
+| cap 120 (12:59) | 60 | 14.1 / 8.0 ms | 129 bundles in 121 s, no squad |
+| cap gone (13:16) | ~100 | ~3 / 8.0 ms | squad ready in 9.7 s, 2nd in the same raid 5.7 s |
+
+- Smooth Motion was still on in the driver database after the good run; the removed cap is the known difference.
+- Not explained: a run at in-game limit 30 took 24.4 s. Not tested: Smooth Motion + cap with the in-game limit at 60.
+- If it comes back: compare real fps with the in-game limit first. The trace used for this (LoadTrace.cs) is removed.
+- Next: the allies checklist below. Installed in the FIKA install: AE5A0B0E (clean 103e4a1 build, no trace).
+
+Allies, first raid 2026-12-11 16:32 (FIKA): four problems, fixed in source (uncommitted), installed in the FIKA install 2026-12-11 (SHA256 24FA311A), unrun:
+- Turned hostile, never shot back: the squad read "no enemy targeted" for a minute (truce block
+  ate their hit reaction; scenario observer override still on). Truce.TurnOn: lift the override,
+  clear the ignore flag, BotsGroup.AddEnemy, for every member, on a hit, a kill or a betrayal.
+- Talk too much: AllyTalk caps lines at BaseSpeaker.Play (40 s each / 15 s across allies, 5 s in a fight).
+- Patch up did one vanilla first-aid pass: now treatment after treatment (wounds to 95 %, destroyed
+  limbs) with his own meds via SetInHands, then his gun back.
+- Erratic following (follows / with you / gives you room every ~1 s): Follow rewritten on your trail.
+- Raid 2 (17:07): Follow, talk, Patch up, hostile, orders (Go here), looting all confirmed by Joel. Then fixed (built, not installed): Take point walked backwards (vanilla patrol, no questing mod) -> Lead: he goes 15 m ahead of you; 0-3 damage grazes always ended it (forgive 0.25) -> grazes forgiven ~70-95 %. Installed FIKA 940A5CA1, unrun.
+
+**2026-12-18: own gun when you're out of sight (in 1.1.0, uncommitted, not installed, unrun).** A prisoner left or let go
+makes one weighted choice (braver = more often) the moment you're out of his sight: go back for his own gun or leave it;
+never while you can see him or the gun (details in docs/history/releases-1.1.md). dist/Mercy-1.1.0.zip repacked (DLL 36C3DC35), installed in H:/SPT4.1.X and H:/SPT4.1.X FIKA 2026-12-18 (were 1777C2AE).
+Test: hold one up, step behind cover, come back: log lines 'chooses to go back for his gun' / 'chooses to leave his gun'.
+
+**1.1.0 release without allies (Joel 2026-12-11).** Allies ship later. The default build leaves them out
+(AlliesOff.cs, `#if ALLIES`). Treat + Let go is the 120 s truce with you (`Truce.Between`, never seen in a
+raid). `-p:Allies=true` builds the allies in. Packed dist/Mercy-1.1.0.zip (0 warnings, DLL checked for
+ally code); notes in docs/history/releases-1.1.md. Installed 2026-12-11 in H:/SPT4.1.X (was 4061D4FF) and H:/SPT4.1.X FIKA (was allies 940A5CA1) as 1777C2AE, unrun; old DLLs + cfg in that session scratchpad backup-mercy-pre-1.1.0.
 
 Allies in-raid checklist (debug keys on: Ctrl+Y make friendly, Ctrl+B ally turns on you):
 1. Follow: no running in place, no standing inside you, keeps >= 2.5 m; Regroup the same.
@@ -128,7 +148,5 @@ Older, still open:
 
 ## Next steps
 
-1. Resolve the spawn stall (Objective in progress), then reinstall this commit's build in the FIKA install.
-2. Joel runs the allies checklist; fix what the raid shows.
-3. Release 1.1.0 (with allies) when Joel asks; MOD-PAGE and docs/history/releases-1.1.md need the
-   allies, friendly truce, give-back and meds fixes added.
+1. In a raid: the out-of-sight gun choice ('chooses to ...' lines) and the 120 s treated truce after Let go.
+2. Allies (later update, `-p:Allies=true`): Joel runs the allies checklist; fix what the raid shows.

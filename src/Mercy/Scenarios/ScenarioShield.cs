@@ -235,6 +235,27 @@ namespace Mercy
             MercyPlugin.Log.LogInfo($"Scenario shield: you hit {Restraint.Name(victim)}: the observer override is lifted for him and his squad ({n} pair(s)); they may fight you now");
         }
 
+        // 2026-12-11 (Joel: allies that turned hostile never shot back): a scenario participant who
+        // became your ally and then turned on you (or you on him) keeps no observer override on you.
+        internal static int LiftFor(Player shooter, Player target)
+        {
+            if (!Active || shooter == null || target == null || !ByShooter.TryGetValue(shooter, out List<Pair> list)) return 0;
+            int n = 0;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                Pair p = list[i];
+                if (p.Kind != ShieldKind.Observer || p.Target != target) continue;
+                Lift(p);
+                Pairs.Remove(p);
+                list.RemoveAt(i);
+                n++;
+            }
+            if (list.Count == 0) ByShooter.Remove(shooter);
+            Active = Pairs.Count > 0;
+            if (!AnyObserver()) UnhookObserver();
+            return n;
+        }
+
         internal static int Blocked;    // fire held back since the last report
 
         internal static void LogBlocked(Player shooter, Player target, string where)

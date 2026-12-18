@@ -20,8 +20,10 @@ game and sends LogOutput.log and screenshots.
    [docs/testing/build-and-checks.md](docs/testing/build-and-checks.md). In-raid checks and log
    reading: [docs/testing/in-raid-regression.md](docs/testing/in-raid-regression.md).
 4. **Leaving off (2026-12-11)**: 1.1.0 + allies ([docs/plans/1.2.0-allies.md](docs/plans/1.2.0-allies.md),
-   built into 1.1.0 by Joel's call) committed; Joel tests in **H:\SPT4.1.X FIKA**. Open problem: debug
-   scenario spawns stall (bots stuck loading gear models; proven not Mercy's code). Full notes and the
+   built into 1.1.0 by Joel's call) committed; Joel tests in **H:\SPT4.1.X FIKA**. The debug
+   scenario spawn stall is SOLVED (NVIDIA cap + Smooth Motion, not Mercy). Joel's call 2026-12-11: **1.1.0
+   ships WITHOUT allies** (they come in a later update). The default build compiles AlliesOff.cs instead of
+   Allies.cs/AllyTalk.cs; `-p:Allies=true` builds them in (docs/history/releases-1.1.md). Full notes and the
    next steps in docs/CURRENT_STATUS.md "Objective in progress". 1.1.0 plan: [docs/plans/1.1.0.md](docs/plans/1.1.0.md).
 5. History (release notes, investigations, old test plans; some statements superseded):
    `docs/history/releases-*.md`. Open only when you need why something is the way it is
@@ -44,7 +46,7 @@ dotnet build src\Mercy\Mercy.csproj -c Debug -p:SPTPath=H:\SPT4.1.X   # compile 
 
 ## Releases (only when Joel asks)
 
-- Latest: **1.0.0** (2026-11-22, tag `v1.0.0`, GitHub release marked Latest, asset `Mercy-1.0.0.zip`).
+- Latest: **1.1.0** (2026-12-18, tag `v1.1.0`, GitHub release marked Latest, asset `Mercy-1.1.0.zip`; built without allies).
   On the Forge: https://sp-mod.com/mod/3447/mercy (comments load lazily: a plain fetch shows none).
 - Steps: bump both versions, `pack.ps1 -Install`, update CURRENT_STATUS + `docs/history/releases-<major.minor>.md`,
   commit, `git tag -a vX.Y.Z`, push main and the tag, `gh release create vX.Y.Z dist\Mercy-X.Y.Z.zip --latest`.

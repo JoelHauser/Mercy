@@ -30,7 +30,7 @@
     "Bots can give up. A beaten Scav or PMC drops his gun and raises his hands, then waits for his chance. Give him orders, take him prisoner, or watch bots take each other."
 
   Confirm before posting:
-    - Version on the Forge: 1.0.0 (GitHub release v1.0.0, Mercy-1.0.0.zip).
+    - Version on the Forge: 1.1.0 (GitHub release v1.1.0, Mercy-1.1.0.zip).
     - Links for SAIN, ORBIT, Looting Bots and Pit Fireteam (only BigBrain is linked).
     - Licence, and the Forge's "custom AI disclosure" field.
 -->
