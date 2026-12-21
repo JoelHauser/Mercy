@@ -73,6 +73,49 @@ namespace Mercy
             }
         }
 
+        // 1.1.1 (Joel, from the lying-down test): a man on the ground shows the game's own prone pose;
+        // he gets up, then raises his hands. IsInPronePose flips the moment BotLay is told (the
+        // animator then takes a second or more to lie down or stand up), so the game's movement state
+        // says whether his body is down: ProneIdle / ProneMove, and the two transitions Transit2Prone
+        // (going down) and Prone2Stand (getting up). Assembly-CSharp 0.16.9 EPlayerState.
+        internal static bool Down(Player p)
+        {
+            if (p == null) return false;
+            if (p.IsInPronePose) return true;
+            if (EuphoriaAdapter.Down(p)) return true;   // 1.1.1 (Forge issue #2): its ragdoll has his body
+            EPlayerState st;
+            try { st = p.CurrentStateName; } catch { return false; }
+            return st == EPlayerState.ProneIdle || st == EPlayerState.ProneMove || st == EPlayerState.Prone2Stand || st == EPlayerState.Transit2Prone;
+        }
+
+        internal const float ProneSettle = 0.35f;   // s on his feet before the hands go up
+        internal const float ProneLower = 0.3f;     // s: hands down as he goes to the ground
+
+        // Raising waits while he is down and for ProneSettle after; the hands come down if he goes
+        // down with them up. One log line each way.
+        internal static void TrackLyingDown(SurrenderState s)
+        {
+            bool down = Down(s.Bot);
+            float now = Time.time;
+            if (down)
+            {
+                if (!s.LyingDown)
+                {
+                    s.LyingDown = true;
+                    Gestures.Cancel(s, "lying down");
+                    MercyPlugin.Log.LogInfo($"{s.Name}: on the ground ({(EuphoriaAdapter.Down(s.Bot) ? "knocked down by Euphoria-Style Ragdolls" : s.Bot.CurrentStateName.ToString())}); his hands stay down until he is on his feet");
+                }
+                s.UpSince = -1f;
+                return;
+            }
+            if (s.UpSince < 0f) s.UpSince = now;
+            if (s.LyingDown && now - s.UpSince >= ProneSettle)
+            {
+                s.LyingDown = false;
+                MercyPlugin.Log.LogInfo($"{s.Name}: on his feet ({now - s.UpSince:0.00} s settled); {(s.ArmsUp ? "raises his hands" : "hands stay down")}");
+            }
+        }
+
         // SurrenderRegistry.Tick, after Kneel.Update, every frame.
         internal static void Update(SurrenderState s, float dt)
         {

@@ -48,6 +48,44 @@ namespace Mercy
         {
             BotOwner.ShootData?.EndShoot();
             BotOwner.Sprint(false);
+            // 1.1.1 (a player's video, SAIN on: a kneeling man slid around at running pace; men who gave up
+            // walked off with their hands up). Two ways the brain that drove him before keeps him moving
+            // after our layer takes over, neither stopped by StopMove:
+            //   - SAIN steers by input: PlayerMovementController.SetTargetMoveDirection pauses BotMover and
+            //     calls Player.Move(dir). MovePlayerState keeps that direction until the next Move call, and
+            //     SAIN stops ticking it once its layers are off (SAINMoverClass.ManualUpdate), so the last
+            //     direction and speed stay on him.
+            //   - BotOwner ticks BotMover.ManualFixedUpdate whatever layer runs; MovePlayer walks any path
+            //     it still has (vanilla patrol or attack, another mod).
+            // Ours start fresh.
+            if (SurrenderRegistry.TryGet(Me, out SurrenderState s))
+            {
+                if (!s.HandBackMoving) StopForeignMove(s, "when he gave up", always: true);
+                s.Moving = false;
+            }
+        }
+
+        // 1.1.1: movement that no MoveTo of ours started (s.Moving false): a path on the mover, or a
+        // held move input. Stopped; said once while he was actually going somewhere.
+        private void StopForeignMove(SurrenderState s, string when, bool always = false)
+        {
+            if (!Settings.StopLeftoverMove.Value) return;   // debug A/B: the old behaviour
+            BotMover m = BotOwner.Mover;
+            bool path = m != null && m.HasPathAndNoComplete;
+            bool input = Me.InputDirection.sqrMagnitude > 1e-4f;
+            if (!path && !input) return;
+            float speed = 0f;
+            try { speed = Me.MovementContext.ActualLinearVelocity; } catch { }
+            if (path) { BotOwner.StopMove(); BotOwner.SetTargetMoveSpeed(0f); }
+            if (input) Me.Move(Vector2.zero);
+            if (Me.IsSprintEnabled) Me.EnableSprint(false);
+            BotOwner.Sprint(false);
+            // A walk of ours that just ended leaves its last input at ~0 speed: zeroed, nothing to say.
+            if (s.ForeignPathLogged || !(speed >= 0.5f || (always && path))) return;
+            s.ForeignPathLogged = true;
+            string layer = "?";
+            try { layer = DrakiaXYZ.BigBrain.Brains.BrainManager.GetActiveLayerName(BotOwner) ?? "?"; } catch { }
+            MercyPlugin.Log.LogInfo($"{s.Name}: was still moving {when} ({(path ? "a mover path" : "a held move input")}, {speed:0.0} m/s, {s.Phase}, {HandsPose.Posture(s)}, active layer {layer}); stopped");
         }
 
         private SurrenderState _s;   // the state this frame's Update is working on (for Hold)
@@ -93,18 +131,27 @@ namespace Mercy
         private void GetUpFromProne(SurrenderState s)
         {
             BotLay lay = BotOwner.BotLay;
-            if (lay == null || _getUps >= MaxGetUps) return;
+            if (lay == null) return;
+            // The game never stands a simplified skeleton up (MovementContext.IsInPronePose's setter
+            // returns early): no point asking again.
+            if (Me.UsedSimplifiedSkeleton && _getUps >= 1) { _getUpAt = float.MaxValue; return; }
             _getUps++;
-            _getUpAt = Time.time + 1f;
+            // 1.1.1 (a player's video: a prone man with his hands "up" who took no orders): 0.30.1
+            // stopped after MaxGetUps, so a man laid down again a few times stayed prone for good.
+            // He keeps trying now: once a second for the first tries, then every 3 s, quietly.
+            _getUpAt = Time.time + (_getUps < MaxGetUps ? 1f : 3f);
             lay.IsLay = false;
             _pose = -1f;   // the game just set pose 0.4: our next SetPose(1) must be sent, not skipped
             if (!Kneel.LegsLocked(s)) SetPose(1f);
+            if (_getUps > MaxGetUps) return;
             bool still = Me.IsInPronePose;
+            string layer = "?";
+            if (_getUps > 1) { try { layer = DrakiaXYZ.BigBrain.Brains.BrainManager.GetActiveLayerName(BotOwner) ?? "?"; } catch { } }
             string after = still
                 ? $"the game refused: still prone right after (simplified skeleton {Me.UsedSimplifiedSkeleton}, pose {Me.PoseLevel:0.00})"
-                : _getUps > 1 ? "standing again (something laid him down after the last try)" : "up";
-            MercyPlugin.Log.LogInfo($"{s.Name}: was prone when he gave up; gets to his feet ({s.Phase}, try {_getUps} of {MaxGetUps}): {after}" +
-                (still && _getUps >= MaxGetUps ? "; no more tries for this bot" : ""));
+                : _getUps > 1 ? $"standing again (something laid him down after the last try; active layer {layer})" : "up";
+            MercyPlugin.Log.LogInfo($"{s.Name}: was prone; gets to his feet ({s.Phase}, try {_getUps}): {after}" +
+                (_getUps == MaxGetUps ? "; from now on he tries every 3 s without a log line" : ""));
         }
 
         public override void Update(CustomLayer.ActionData data)
@@ -129,6 +176,7 @@ namespace Mercy
             // walking an outdated destination of ours.
             _pose = -1f;
             _getUps = 0;   // 0.30.1: a later surrender gets its own get-up tries
+            _getUpAt = 0f;
             if (_s != null && _s.Moving && !_s.HandBackMoving) { BotOwner.StopMove(); _s.Moving = false; }
             base.Stop();
         }
@@ -166,6 +214,9 @@ namespace Mercy
             // the crouch height (PoseLevel); prone is the game's BotLay, and IsLay = false is the game's
             // own get-up (DoProne(false), pose 0.4; Assembly-CSharp 0.16.9). While our layer runs,
             // BotLay's own checks don't, so he isn't laid down again while held.
+            // 1.1.1 (Joel): he lies there a moment first (the game's prone pose, hands down), then gets
+            // up, then his hands go up (HandsPose.TrackLyingDown).
+            if (Me.IsInPronePose && _getUps == 0 && _getUpAt <= 0f) _getUpAt = Time.time + Random.Range(0.6f, 1.4f);
             if (Me.IsInPronePose && Time.time >= _getUpAt) GetUpFromProne(s);
 
             // 0.30.1 (Joel): a gun lying near a held man counts as one he could go for, not only the
@@ -2633,6 +2684,8 @@ namespace Mercy
                 BotOwner.SetTargetMoveSpeed(0f);
                 s.Moving = false;
             }
+            // 1.1.1: standing still means still, also when the path isn't ours (see Start).
+            else if (s != null) StopForeignMove(s, "while holding still");
             SetPose(pose);
         }
 

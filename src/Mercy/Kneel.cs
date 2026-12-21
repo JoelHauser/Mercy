@@ -701,7 +701,8 @@ namespace Mercy
             string wait = null;
             if (!s.ArmsUp || s.Progress < 1f) wait = "hands not up yet";
             else if (s.DropPending || s.HandsPending || s.DrawPending) wait = "hands busy";
-            else if (s.Moving || bot.IsSprintEnabled) wait = "still moving";
+            // 1.1.1: also a path or a held move input that isn't ours (SurrenderLogic.StopForeignMove).
+            else if (s.Moving || bot.IsSprintEnabled || (Settings.StopLeftoverMove.Value && (bot.AIData?.BotOwner?.Mover?.HasPathAndNoComplete == true || Speed(bot) > 0.3f))) wait = "still moving";
             else if (s.KneelFade > 0f) wait = "still settling from the last rise";
             // 0.23.0: never commit the kneel's frame (KneelAnchorFwd, the feet's orientation) while his
             // body is still turning: the game's stepping turn clip goes on turning the root by its root
@@ -1297,6 +1298,10 @@ namespace Mercy
             return true;
         }
 
+        private const float WalkedOff = 0.5f;   // m off the kneel spot: being walked, not settling
+
+        private static float Speed(Player p) { try { return p.MovementContext.ActualLinearVelocity; } catch { return 0f; } }
+
         private static void CheckMoved(SurrenderState s, float now)
         {
             if (now < s.KneelCheckAt) return;
@@ -1306,6 +1311,25 @@ namespace Mercy
                          (f.sqrMagnitude > 1e-4f && Vector3.Angle(f, s.KneelAnchorFwd) > 10f);
             if (!moved) return;
             s.KneelCheckAt = now + 0.5f;
+            // 1.1.1: carried off his knees (a player's video: a kneeling man slid around at running
+            // pace). The pose keeps the legs folded wherever the root goes, so whatever walks him (a
+            // mover path, another mod's layer) must stop, or the kneel ends and the legs walk.
+            Vector3 d = bot.Position - s.KneelAnchor; d.y = 0f;
+            if (Settings.StopLeftoverMove.Value && d.sqrMagnitude > WalkedOff * WalkedOff)
+            {
+                BotOwner o = bot.AIData?.BotOwner;
+                string layer = "?";
+                try { if (o != null) layer = DrakiaXYZ.BigBrain.Brains.BrainManager.GetActiveLayerName(o) ?? "?"; } catch { }
+                bool path = o?.Mover != null && o.Mover.HasPathAndNoComplete;
+                bool input = bot.InputDirection.sqrMagnitude > 1e-4f;
+                if (path) { try { o.StopMove(); o.SetTargetMoveSpeed(0f); } catch { } }
+                if (input) { try { bot.Move(Vector2.zero); } catch { } }
+                string what = $"moved {d.magnitude:0.0} m while on his knees ({(path ? "a mover path" : input ? "a held move input" : "nothing of his own moving him")}, active layer {layer})";
+                MercyPlugin.Log.LogWarning($"{s.Name}: kneel: {what}");
+                Fallback(s, what);
+                StartRise(s, KneelRise.Compliant, what);
+                return;
+            }
             if (Ground(s, out string why) && Room(s, out why))
             {
                 if (Settings.VerboseLogs.Value) Log(s, "kneel: moved while down, ground checked again: fine");

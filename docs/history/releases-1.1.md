@@ -1,5 +1,24 @@
 # Mercy 1.1.x
 
+## 1.1.1 (pre-release 2026-12-20, tag v1.1.1-beta.1; GitHub pre-release, 1.1.0 stays Latest)
+
+From a player's video (SAIN on), Forge issues #2 and #3, and Joel's requests. Built without allies.
+None of it run in a raid yet except where Joel reports otherwise later.
+
+- Leftover movement after giving up: SAIN steers by Player.Move(dir), which persists; Mercy's Start/Hold
+  never zeroed it (StopMove doesn't), nor a leftover BotMover path. A man who gave up mid-run kept running
+  with his hands up or slid on his knees. `SurrenderLogic.StopForeignMove`; kneel waits on real speed and
+  stands him up if carried > 0.5 m.
+- Prone: hands down while HandsPose.Down (prone, ProneIdle/ProneMove/Transit2Prone/Prone2Stand, or a
+  Euphoria knockdown); lies 0.6-1.4 s, gets up, then raises his hands; get-up retries every 3 s past 4 tries.
+- Order menu aims at the Ribcage bone (Perception.Body), not a fixed 1.2 m: crouched/kneeling men up close
+  and prone men at any range missed the 15 deg cone (Forge #3).
+- Euphoria-Style Ragdolls (Forge #2): EuphoriaAdapter (Knockdown.IsActive by reflection): no surrender
+  while knocked down, no pose on its ragdoll.
+- Wave: the prisoner's own choice (EInteraction.FriendlyGesture, left arm), never with the middle finger.
+- Debug: Test: surrender mid-run key, Test: surrender lying down key, Test: wave key, Test: stop leftover
+  movement. Bound settings 63 -> 68.
+
 ## 1.1.0 (released 2026-12-18, tag v1.1.0)
 
 Joel 2026-12-11: ship the prisoner features now; the friendly squads and allies ship in a later

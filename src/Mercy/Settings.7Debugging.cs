@@ -22,6 +22,10 @@ namespace Mercy
         internal static ConfigEntry<bool> VerboseLogs;
         internal static ConfigEntry<bool> Profile;
         internal static Fixed<KeyboardShortcut> ForceRunKey;
+        internal static ConfigEntry<KeyboardShortcut> MidRunKey;      // 1.1.1 (Joel asked for it)
+        internal static ConfigEntry<bool> StopLeftoverMove;            // 1.1.1 (Joel asked for it)
+        internal static ConfigEntry<KeyboardShortcut> ProneKey;       // 1.1.1 (Joel asked for it)
+        internal static ConfigEntry<KeyboardShortcut> WaveKey;        // 1.1.1 (Joel asked for it)
         internal static Fixed<KeyboardShortcut> ForceGrabKey;
         internal static Fixed<KeyboardShortcut> KillKey;
 #if ALLIES
@@ -110,6 +114,14 @@ namespace Mercy
                 Text("Logs every roll, including the ones that change nothing.", false));
             Profile = c.Bind(S7, "Profile", false,
                 Text("Costs nothing when off. On: logs frame times, GC activity and this mod's own cost, for comparing runs with the mod on and off.", false));
+            MidRunKey = c.Bind(S7, "Test: surrender mid-run key", new KeyboardShortcut(KeyCode.LeftBracket, KeyCode.LeftShift),
+                Text("Needs Debug keys on. The bot under your crosshair runs straight ahead the way SAIN moves bots, then surrenders while still running. Order Get down while he moves to test kneeling.", false));
+            ProneKey = c.Bind(S7, "Test: surrender lying down key", new KeyboardShortcut(KeyCode.RightBracket, KeyCode.LeftShift),
+                Text("Needs Debug keys on. The bot under your crosshair lies down, surrenders once he is down, then is laid down again five times after he gets up. He should end up on his feet, and the order menu should work while he is down.", false));
+            WaveKey = c.Bind(S7, "Test: wave key", new KeyboardShortcut(KeyCode.Backspace, KeyCode.LeftShift),
+                Text("Needs Debug keys on. The held bot under your crosshair waves to his captor as soon as he can (no roll). The log says why if he can't yet.", false));
+            StopLeftoverMove = c.Bind(S7, "Test: stop leftover movement", true,
+                Text("Leave on. On: a bot stops where he gives up. Off: the old behaviour, a bot that gave up while running keeps going (walks off with his hands up, slides on his knees). For comparing with the key above.", false));
             // Key: force run: The held bot under your crosshair runs now (no roll).
             ForceRunKey = Fix(new KeyboardShortcut(KeyCode.Backspace, KeyCode.LeftControl));
             // Key: force gun grab: The held bot under your crosshair scrambles for his dropped gun now (no roll),

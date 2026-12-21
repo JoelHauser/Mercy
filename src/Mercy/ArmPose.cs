@@ -26,11 +26,17 @@ namespace Mercy
             // then jumped back on the next animated frame). Nothing else writes the arm bones on
             // those frames with empty hands (AbstractHandsController.ManualLateUpdate is empty).
             if (!Kneel.BodyUpdated(__instance)) return;
+            // 1.1.1 (a player's video + Joel's test): lying down, the hands-up arms were laid over a
+            // body on the ground. While he is down (HandsPose.Down: prone or the game's lie-down /
+            // get-up transition) his hands come down quickly (SurrenderRegistry: LyingDown) and
+            // nothing else of ours is posed: the game's prone pose shows until he is on his feet.
+            bool down = s.LyingDown;
+            if (down && s.Weight <= 0f) return;
             // The arms' hinge axes, from the game's own pose, before anything of ours touches it.
             if (!s.ArmAxisOk[0] || !s.ArmAxisOk[1]) ArmPose.MeasureAxes(__instance, s);
-            bool kneel = Kneel.Posing(s);
-            bool look = Presence.Posing(s);
-            bool head = HandsPose.Posing(s);   // 0.16.0: hands on head, standing or kneeling
+            bool kneel = !down && Kneel.Posing(s);
+            bool look = !down && Presence.Posing(s);
+            bool head = !down && HandsPose.Posing(s);   // 0.16.0: hands on head, standing or kneeling
             if (s.Weight <= 0f && !kneel && !look) return;
             long t0 = Perf.Begin();
             // One owner per bone, in order: the kneel's body (pelvis, torso, legs), the torso's

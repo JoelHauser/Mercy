@@ -43,11 +43,15 @@ namespace Mercy
                 if (Menu.IsOpen || InputGuard.Engaged) Menu.Reset();
                 if (ScenarioUi.Open) ScenarioUi.Reset();
                 SurrenderRegistry.EnsureRaid();
+                if (DebugMidRun.Any) DebugMidRun.Clear();
+                if (DebugProne.Any) DebugProne.Clear();
                 return;
             }
 
             float dt = Time.deltaTime;
             long t0 = Perf.Begin();
+            if (DebugMidRun.Any) { try { DebugMidRun.Tick(); } catch (Exception e) { MercyPlugin.Report("mid-run test", e); } }
+            if (DebugProne.Any) { try { DebugProne.Tick(); } catch (Exception e) { MercyPlugin.Report("lying-down test", e); } }
             try { SurrenderRegistry.Tick(dt); } catch (Exception e) { MercyPlugin.Report("registry", e); }
             Perf.End(Perf.Sec.Registry, t0);
 
@@ -90,6 +94,9 @@ namespace Mercy
             if (Settings.OpeningKey.Value.IsDown()) DebugCommand("opening", me);
             if (Settings.LeaveKey.Value.IsDown()) DebugCommand("leave", me);
             if (Settings.ForceRunKey.Value.IsDown()) DebugCommand("force run", me);
+            if (Settings.MidRunKey.Value.IsDown()) DebugCommand("surrender mid-run", me);
+            if (Settings.ProneKey.Value.IsDown()) DebugCommand("surrender lying down", me);
+            if (Settings.WaveKey.Value.IsDown()) DebugCommand("wave", me);
             if (Settings.ForceGrabKey.Value.IsDown()) DebugCommand("force grab", me);
             if (Settings.SurrenderToBotKey.Value.IsDown()) DebugCommand("surrender to his enemy", me);
             if (Settings.KneelKey.Value.IsDown()) DebugCommand("kneel", me);
@@ -136,6 +143,14 @@ namespace Mercy
 #endif
                     outcome = Allies.Is(target) ? "friendly now (and his squad)" : "friendly now (allies off?)";
                 }
+            }
+            else if (command == "surrender mid-run")
+            {
+                outcome = DebugMidRun.Start(target, me);
+            }
+            else if (command == "surrender lying down")
+            {
+                outcome = DebugProne.Start(target, me);
             }
             else if (command == "surrender")
             {
@@ -191,6 +206,7 @@ namespace Mercy
                     case "kneel urgent rise": outcome = Kneel.DebugUrgent(s, me); break;
                     case "hands": outcome = Kneel.DebugOrder(s, OrderMenu.Resolve(s, OrderKind.HandsOnHead), me); break;
                     case "turn around": outcome = Kneel.DebugOrder(s, OrderKind.TurnAround, me); break;
+                    case "wave": outcome = Gestures.DebugWave(s); break;
                     case "captor ignores him": outcome = Captors.ForceIgnore(s) is string no ? no : $"{Restraint.Name(s.Captor)} ignores his surrender (watch the log)"; break;
                     default: outcome = SurrenderRegistry.DebugLeave(s); break;
                 }

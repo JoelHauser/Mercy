@@ -299,6 +299,9 @@ namespace Mercy
         internal float IgnoredAt = -1f;
         internal bool IgnoredWaitLogged;
         internal bool ForeignDrawLogged;   // 0.28.3: a gun in his hands that no draw of ours put there (logged once)
+        internal bool ForeignPathLogged;   // 1.1.1: a mover path that no move of ours set (stopped; logged once)
+        internal bool LyingDown;           // 1.1.1: on the ground or in the game's lie-down / get-up transition (HandsPose.Down)
+        internal float UpSince = -1f;      // 1.1.1: when he was last seen off the ground (raise waits ProneSettle after it)
         internal bool Ignored => (object)IgnoredBy != null && IgnoredBy == Captor;
         // 0.25.0: the hand-off timeline (Time.time; -1 = didn't happen). Logged by ReleaseWatch once
         // his own AI is seen driving him, so "where does the delay come from" is a log fact.
@@ -401,6 +404,10 @@ namespace Mercy
         internal float DefiantAt = -1f;     // when the one middle-finger roll of this surrender happens
         internal bool DefiantSampled;
         internal float DefiantPendingUntil = -1f;
+        internal float WaveAt = -1f;        // 1.1.1: when the one wave roll of this surrender happens
+        internal bool WaveSampled;
+        internal bool DefiantChosen;        // 1.1.1: he chose the middle finger this surrender (no wave then)
+        internal float WavePendingUntil = -1f;
 
         // Kneeling (Kneel.cs). One progress value (0 standing .. 1 kneeling) and a phase; the
         // order only says what is wanted, Kneel.Update moves towards it, so repeating an order or
@@ -553,6 +560,10 @@ namespace Mercy
             DefiantAt = -1f;
             DefiantSampled = false;
             DefiantPendingUntil = -1f;
+            WaveAt = -1f;
+            WaveSampled = false;
+            DefiantChosen = false;
+            WavePendingUntil = -1f;
             DrawCommitUntil = 0f;
             TDecided = -1f;
             Accepted = false;
@@ -591,6 +602,9 @@ namespace Mercy
             IgnoredAt = -1f;
             IgnoredWaitLogged = false;
             ForeignDrawLogged = false;
+            ForeignPathLogged = false;
+            LyingDown = false;
+            UpSince = -1f;
             TLeftCue = TLeftNoticed = TEscape = THandsDown = TOnFeet = TFirstMove = TLayerOff = -1f;
             EscapeKind = null;
             OfferUntil =Time.time + Settings.Between(Settings.OfferMin, Settings.OfferMax) * (1.2f - 0.4f * Nerve);

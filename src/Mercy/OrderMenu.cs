@@ -386,7 +386,7 @@ namespace Mercy
             if (s.Suspended) return $"{s.Name} is out of reach";
             if (s.Custody != null && !DebugAuthority) return $"{s.Name} is {Restraint.Name(s.Custody.Bot)}'s prisoner";
             Vector3 eye = Perception.Eye(me);
-            Vector3 chest = Perception.Chest(s.Bot);
+            Vector3 chest = Perception.Body(s.Bot);
             Vector3 to = chest - eye;
             if (to.magnitude > Settings.InteractionRange.Value + RangeSlack) return $"{s.Name} is out of range";
             if (Vector3.Angle(me.LookDirection, to) > LookAwayAngle) return "";
@@ -523,10 +523,10 @@ namespace Mercy
                 // A bot guarding him (custody) keeps him: no menu. Nobody guarding him (yours, a
                 // spared man, an allied bot's, or his captor gone): you can take over by ordering.
                 if (s.Bot == null || s.Dead || s.Phase != Phase.HandsUp || s.Suspended || (s.Custody != null && !DebugAuthority)) continue;
-                Vector3 to = Perception.Chest(s.Bot) - eye;
+                Vector3 to = Perception.Body(s.Bot) - eye;
                 if (to.magnitude > range) continue;
                 float angle = Vector3.Angle(me.LookDirection, to);
-                if (angle >= bestAngle || !Perception.LineClear(eye, Perception.Chest(s.Bot))) continue;
+                if (angle >= bestAngle || !Perception.LineClear(eye, Perception.Body(s.Bot))) continue;
                 bestAngle = angle;
                 best = s;
             }

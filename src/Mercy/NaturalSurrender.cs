@@ -97,6 +97,13 @@ namespace Mercy
                     SurrenderStats.Gate(NaturalGate.NotActive);
                     continue;
                 }
+                // 1.1.1 (Forge issue #2): knocked down by Euphoria-Style Ragdolls: checked again once he is up.
+                if (EuphoriaAdapter.Down(bot))
+                {
+                    h.NextEval = now + 0.5f;
+                    SurrenderStats.Gate(NaturalGate.KnockedDown);
+                    continue;
+                }
 
                 budget--;
                 h.NextEval = now + Settings.EvalInterval.Value * Dice.Range(0.8f, 1.2f);

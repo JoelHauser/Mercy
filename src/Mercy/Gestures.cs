@@ -14,7 +14,13 @@ namespace Mercy
     //            deg); the right fingers don't move and the right arm only ~20 deg. So the left
     //            arm is handed to the game's animation for the gesture and our pose keeps the
     //            right hand up (ArmPose runs after the animator and IK every frame).
-    internal enum GestureKind { None, Wiggle, Defiant }
+    //   Wave:    1.1.1 (Joel): the game's friendly gesture, EInteraction.FriendlyGesture (clip
+    //            tp_gesture_03_friendly, 1.3 s). Like the middle finger its left hand IK target does
+    //            the work (UnityPy, streamed curves: left palm travels 0.13-0.20 m per axis, right
+    //            0.04-0.07 m), so it uses the same left-arm hand-over. The prisoner's own choice: one
+    //            roll per surrender, timid men more, bold men and a defiant demeanor less, never in
+    //            a surrender where he chose the middle finger.
+    internal enum GestureKind { None, Wiggle, Defiant, Wave }
 
     // The lean, verified in Assembly-CSharp (0.16.9):
     //   MovementContext.SetTilt(t) only stores _tilt (clamped to +-5) and raises OnTiltChanged.
@@ -159,6 +165,64 @@ namespace Mercy
             if (!chosen) return;
             h.DefiantCooldownUntil = now + Settings.DefiantCooldown.Value;
             s.DefiantPendingUntil = now + Settings.DefiantWindow.Value;
+            s.DefiantChosen = true;
+        }
+
+        // ---- wave sampling (1.1.1) ---------------------------------------------------------
+
+        // Timid personalities more, bold ones less (the middle finger's table turned round).
+        private static float WavePersonality(string p)
+        {
+            switch (p)
+            {
+                case "Timmy": return 1.8f;
+                case "Coward": return 1.5f;
+                case "Rat": return 1.1f;
+                case "Chad": return 0.6f;
+                case "SnappingTurtle": return 0.5f;
+                case "Wreckless": return 0.4f;
+                case "GigaChad": return 0.4f;
+                default: return 1f;
+            }
+        }
+
+        // One roll per surrender, after the middle finger's moment; none if he chose the finger.
+        //   chance = min(max, base x personality x (1.2 - 0.4 x nerve) x (0.3 if defiant demeanor))
+        private static void RollWave(SurrenderState s)
+        {
+            if (!Settings.Wave.Value) return;
+            float now = Time.time;
+            BotHistory h = SurrenderRegistry.HistoryOf(s.Bot);
+            if (s.DefiantChosen) return;   // he chose to flip you off this surrender
+            if (now < h.WaveCooldownUntil)
+            {
+                if (Settings.VerboseLogs.Value) Log(s, $"wave: cooldown {h.WaveCooldownUntil - now:0} s, no roll");
+                return;
+            }
+            float pers = WavePersonality(s.Personality);
+            float nerve = 1.2f - 0.4f * s.Nerve;
+            float demeanor = Presence.Defiant(s) ? 0.3f : 1f;
+            float chance = Mathf.Clamp01(Mathf.Min(Settings.WaveMaxChance.Value, Settings.WaveChance.Value * pers * nerve * demeanor));
+            float roll = Dice.Value;
+            bool chosen = roll < chance;
+            if (Settings.LogGestures.Value)
+                Log(s, $"wave roll: base {Settings.WaveChance.Value:0.00} x personality {pers:0.0} x nerve {nerve:0.00} x demeanor {demeanor:0.0} = {chance:0.000} " +
+                       $"(max {Settings.WaveMaxChance.Value:0.00}), roll {roll:0.000} -> {(chosen ? "will wave" : "no")}");
+            if (!chosen) return;
+            h.WaveCooldownUntil = now + Settings.WaveCooldown.Value;
+            s.WavePendingUntil = now + Settings.WaveWindow.Value;
+        }
+
+        // Debug "Test: wave key": a wave now, no roll, no cooldown.
+        internal static string DebugWave(SurrenderState s)
+        {
+            if (s.Phase != Phase.HandsUp) return "isn't holding his hands up";
+            if (s.Gesture != GestureKind.None) return $"is already doing a gesture ({s.Gesture})";
+            s.DefiantPendingUntil = -1f;
+            s.WigglePendingUntil = -1f;
+            s.WavePendingUntil = Time.time + Settings.WaveWindow.Value;
+            s.GestureCheckAt = 0f;
+            return $"will wave as soon as he can (within {Settings.WaveWindow.Value:0} s; a skip says why in the log)";
         }
 
         // ---- per frame --------------------------------------------------------------------
@@ -171,7 +235,7 @@ namespace Mercy
             float now = Time.time;
 
             // The left arm's hand-over to the game's gesture eases in and out.
-            float armTarget = s.Gesture == GestureKind.Defiant ? 1f : 0f;
+            float armTarget = s.Gesture == GestureKind.Defiant || s.Gesture == GestureKind.Wave ? 1f : 0f;
             if (s.GestureArm != armTarget)
                 s.GestureArm = Mathf.MoveTowards(s.GestureArm, armTarget, Time.deltaTime / Mathf.Max(0.01f, Settings.GestureBlend.Value));
 
@@ -190,16 +254,25 @@ namespace Mercy
                     if (s.DefiantAt < 0f) s.DefiantAt = now + Settings.Between(Settings.DefiantDelayMin, Settings.DefiantDelayMax);
                     else if (now >= s.DefiantAt) { s.DefiantSampled = true; RollDefiant(s); }
                 }
+                // 1.1.1: the wave is rolled after the middle finger's moment, and not at all in a
+                // surrender where he chose to flip you off.
+                if (!s.WaveSampled && s.DefiantSampled)
+                {
+                    if (s.WaveAt < 0f) s.WaveAt = now + Settings.Between(Settings.WaveDelayMin, Settings.WaveDelayMax);
+                    else if (now >= s.WaveAt) { s.WaveSampled = true; RollWave(s); }
+                }
             }
 
             switch (s.Gesture)
             {
                 case GestureKind.Wiggle: UpdateWiggle(s, now); return;
-                case GestureKind.Defiant: UpdateDefiant(s, now); return;
+                case GestureKind.Defiant: UpdateArmGesture(s, now, "middle finger"); return;
+                case GestureKind.Wave: UpdateArmGesture(s, now, "wave"); return;
             }
 
-            // Nothing running: a pending gesture starts when the moment is right. Never both.
+            // Nothing running: a pending gesture starts when the moment is right. One at a time.
             if (s.DefiantPendingUntil >= 0f) TryStartDefiant(s, now);
+            else if (s.WavePendingUntil >= 0f) TryStartWave(s, now);
             else if (s.WigglePendingUntil >= 0f) TryStartWiggle(s, now);
         }
 
@@ -211,7 +284,7 @@ namespace Mercy
             Log(s, "wiggle done, back upright");
         }
 
-        private static void UpdateDefiant(SurrenderState s, float now)
+        private static void UpdateArmGesture(SurrenderState s, float now, string what)
         {
             if (!StillValid(s, out string why)) { Cancel(s, why); return; }
             IAnimatedInteractions ai = Interactions(s.Bot);
@@ -222,12 +295,12 @@ namespace Mercy
                 if (playing) { s.GestureConfirmed = true; return; }
                 if (t < StartTimeout) return;
                 s.Gesture = GestureKind.None;
-                Log(s, "middle finger: the game didn't start the gesture (animator busy?), skipped");
+                Log(s, $"{what}: the game didn't start the gesture (animator busy?), skipped");
                 return;
             }
             if (playing && t < DefiantMaxTime) return;
             s.Gesture = GestureKind.None;
-            Log(s, $"middle finger done ({t:0.0} s), left hand back up");
+            Log(s, $"{what} done ({t:0.0} s), left hand back up");
         }
 
         private static void TryStartWiggle(SurrenderState s, float now)
@@ -260,21 +333,50 @@ namespace Mercy
             if (now < s.GestureCheckAt) return;
             s.GestureCheckAt = now + CheckEvery;
             if (!CanStart(s, needsRoom: false, out s.GestureBlock)) return;
+            if (!ArmGestureReady(s)) return;
+            s.DefiantPendingUntil = -1f;
+            StartArmGesture(s, now, GestureKind.Defiant, EInteraction.GetOffGesture);
+            Log(s, "middle finger starts (left hand; right hand stays up)");
+        }
 
+        // 1.1.1: the wave, started like the middle finger.
+        private static void TryStartWave(SurrenderState s, float now)
+        {
+            if (now > s.WavePendingUntil)
+            {
+                s.WavePendingUntil = -1f;
+                Log(s, $"wave skipped: no suitable moment within {Settings.WaveWindow.Value:0} s ({s.GestureBlock})");
+                return;
+            }
+            if (now < s.GestureCheckAt) return;
+            s.GestureCheckAt = now + CheckEvery;
+            if (!CanStart(s, needsRoom: false, out s.GestureBlock)) return;
+            if (!ArmGestureReady(s)) return;
+            s.WavePendingUntil = -1f;
+            StartArmGesture(s, now, GestureKind.Wave, EInteraction.FriendlyGesture);
+            Log(s, $"waves to {Restraint.Name(s.Captor)} (left hand; right hand stays up)");
+        }
+
+        private static bool ArmGestureReady(SurrenderState s)
+        {
             Player bot = s.Bot;
             // The game's own preconditions in MovementContext.SetInteractInHands, checked first so
             // a refusal is a logged skip, not a silent no-op: hands animator idle, not sprinting,
             // and the full skeleton (on a simplified one the game plays a door push instead).
-            if (bot.UsedSimplifiedSkeleton) { s.GestureBlock = "simplified skeleton (far away)"; return; }
+            if (bot.UsedSimplifiedSkeleton) { s.GestureBlock = "simplified skeleton (far away)"; return false; }
             var fa = bot.HandsController?.FirearmsAnimator;
-            if (fa == null || !fa.IsIdling()) { s.GestureBlock = "hands animator busy"; return; }
+            if (fa == null || !fa.IsIdling()) { s.GestureBlock = "hands animator busy"; return false; }
             IAnimatedInteractions ai = Interactions(bot);
-            if (ai == null) { s.GestureBlock = "no interaction animator"; return; }
-            if (ai.IsInteractionPlaying || !ai.CanInteract) { s.GestureBlock = "another interaction playing"; return; }
-            if (!s.LastCovered) { s.GestureBlock = "you're not watching him"; return; }
+            if (ai == null) { s.GestureBlock = "no interaction animator"; return false; }
+            if (ai.IsInteractionPlaying || !ai.CanInteract) { s.GestureBlock = "another interaction playing"; return false; }
+            if (!s.LastCovered) { s.GestureBlock = "you're not watching him"; return false; }
+            return true;
+        }
 
-            s.DefiantPendingUntil = -1f;
-            s.Gesture = GestureKind.Defiant;
+        private static void StartArmGesture(SurrenderState s, float now, GestureKind kind, EInteraction gesture)
+        {
+            Player bot = s.Bot;
+            s.Gesture = kind;
             s.GestureStart = now;
             s.GestureConfirmed = false;
             // The bot path (BotGesture.TryGestus): body animator only. Unlike
@@ -282,8 +384,7 @@ namespace Mercy
             // GlobalEventDispatcher.ShowGesture, so no bot "receives" it and nobody turns
             // hostile over it (LocalPlayer.OnAnimatedInteraction is empty). No item, no
             // hands change: RemoveLeftHandItem has nothing to remove with empty hands.
-            bot.MovementContext.SetInteractInHands(EInteraction.GetOffGesture);
-            Log(s, "middle finger starts (left hand; right hand stays up)");
+            bot.MovementContext.SetInteractInHands(gesture);
         }
 
         private static IAnimatedInteractions Interactions(Player bot) =>
@@ -326,10 +427,11 @@ namespace Mercy
             if (!s.ArmsUp || s.Progress < 1f) { why = "arms not fully up"; return false; }
             if (s.Moving) { why = "moving"; return false; }
             if (s.DropQueue.Count > 0 || s.ReportAt > 0f) { why = "dropping items on order"; return false; }
-            if (bot.IsInPronePose) { why = "prone"; return false; }
+            if (bot.IsInPronePose || s.LyingDown) { why = "lying down"; return false; }
             if (bot.IsSprintEnabled) { why = "sprinting"; return false; }
             if (s.Gesture == GestureKind.Wiggle && (!Settings.Wiggle.Value || bot.PoseLevel < 0.85f)) { why = "wiggle off or not standing"; return false; }
             if (s.Gesture == GestureKind.Defiant && !Settings.Defiant.Value) { why = "turned off"; return false; }
+            if (s.Gesture == GestureKind.Wave && !Settings.Wave.Value) { why = "turned off"; return false; }
             return true;
         }
 
@@ -361,20 +463,21 @@ namespace Mercy
         internal static void Cancel(SurrenderState s, string why)
         {
             GestureKind had = s.Gesture;
-            bool pending = s.WigglePendingUntil >= 0f || s.DefiantPendingUntil >= 0f;
+            bool pending = s.WigglePendingUntil >= 0f || s.DefiantPendingUntil >= 0f || s.WavePendingUntil >= 0f;
             s.Gesture = GestureKind.None;
             s.WigglePendingUntil = -1f;
             s.DefiantPendingUntil = -1f;
+            s.WavePendingUntil = -1f;
             if (had == GestureKind.None)
             {
                 if (pending && Settings.VerboseLogs.Value) Log(s, $"pending gesture dropped ({why})");
                 return;
             }
-            Log(s, $"{(had == GestureKind.Wiggle ? "wiggle" : "middle finger")} interrupted ({why})");
+            Log(s, $"{(had == GestureKind.Wiggle ? "wiggle" : had == GestureKind.Wave ? "wave" : "middle finger")} interrupted ({why})");
             Player bot = s.Bot;
             if (s.Dead || bot == null || bot.MovementContext == null || !Perception.Alive(bot)) return;
             if (had == GestureKind.Wiggle) bot.MovementContext.SetTilt(0f);
-            else if (had == GestureKind.Defiant)
+            else if (had == GestureKind.Defiant || had == GestureKind.Wave)
             {
                 IAnimatedInteractions ai = Interactions(bot);
                 if (ai != null && ai.IsInteractionPlaying) ai.ForceStopInteractions();
