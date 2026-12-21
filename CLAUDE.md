@@ -46,8 +46,8 @@ dotnet build src\Mercy\Mercy.csproj -c Debug -p:SPTPath=H:\SPT4.1.X   # compile 
 
 ## Releases (only when Joel asks)
 
-- Latest: **1.1.0** (2026-12-18, tag `v1.1.0`, GitHub release marked Latest, asset `Mercy-1.1.0.zip`; built without allies).
-- Pre-release: **1.1.1** (2026-12-20, tag `v1.1.1-beta.1`, `gh release create --prerelease`, not Latest; built without allies).
+- Latest: **1.1.1** (2026-12-20, tag `v1.1.1`, GitHub release marked Latest, asset `Mercy-1.1.1.zip`; built without allies).
+  Before it the same day: pre-release `v1.1.1-beta.1` (superseded). 1.1.0: tag `v1.1.0`.
   On the Forge: https://sp-mod.com/mod/3447/mercy (comments load lazily: a plain fetch shows none).
 - Steps: bump both versions, `pack.ps1 -Install`, update CURRENT_STATUS + `docs/history/releases-<major.minor>.md`,
   commit, `git tag -a vX.Y.Z`, push main and the tag, `gh release create vX.Y.Z dist\Mercy-X.Y.Z.zip --latest`.

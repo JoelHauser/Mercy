@@ -214,8 +214,12 @@ namespace Mercy
 
                     // Forearm starts straight up, tips forward about the body's right
                     // axis, then in towards the head about its forward axis.
+                    // 1.1.1: the wave swings the left forearm side to side about his forward axis
+                    // (Gestures.WaveAngle; 0 unless he is waving).
+                    // ForearmInward x side turns it in towards his head, so outward is the other sign.
+                    float wave = side < 0f ? Gestures.WaveAngle(s) : 0f;
                     Vector3 foreDir =
-                        Quaternion.AngleAxis((Settings.ForearmInward.Value + shake.y) * side, fwd) *
+                        Quaternion.AngleAxis((Settings.ForearmInward.Value + shake.y - wave) * side, fwd) *
                         Quaternion.AngleAxis(Settings.ForearmForward.Value + shake.y * 0.5f, right) * up;
 
                     PoseArm(upper, fore, palm, upperDir, foreDir, s, side > 0f ? 1 : 0, armW, 1f);

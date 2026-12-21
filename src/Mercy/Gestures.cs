@@ -14,12 +14,13 @@ namespace Mercy
     //            deg); the right fingers don't move and the right arm only ~20 deg. So the left
     //            arm is handed to the game's animation for the gesture and our pose keeps the
     //            right hand up (ArmPose runs after the animator and IK every frame).
-    //   Wave:    1.1.1 (Joel): the game's friendly gesture, EInteraction.FriendlyGesture (clip
-    //            tp_gesture_03_friendly, 1.3 s). Like the middle finger its left hand IK target does
-    //            the work (UnityPy, streamed curves: left palm travels 0.13-0.20 m per axis, right
-    //            0.04-0.07 m), so it uses the same left-arm hand-over. The prisoner's own choice: one
-    //            roll per surrender, timid men more, bold men and a defiant demeanor less, never in
-    //            a surrender where he chose the middle finger.
+    //   Wave:    1.1.1 (Joel): ours, on the raised left arm (ArmPose.Apply: WaveAngle swings the
+    //            forearm side to side about his forward axis, the right hand stays up). The game's
+    //            friendly gesture (EInteraction.FriendlyGesture, tp_gesture_03_friendly) was tried
+    //            first: with empty hands it drops the left hand to the belt for 1.3 s and it snaps
+    //            back up at the end (Joel's raid 2026-12-20: "hand goes down, then resets, then goes
+    //            back up"). The prisoner's own choice: one roll per surrender, timid men more, bold
+    //            men and a defiant demeanor less, never in a surrender where he chose the middle finger.
     internal enum GestureKind { None, Wiggle, Defiant, Wave }
 
     // The lean, verified in Assembly-CSharp (0.16.9):
@@ -51,6 +52,21 @@ namespace Mercy
         private const float CheckEvery = 0.2f;      // start conditions (with sphere casts)
         private const float StartTimeout = 0.6f;    // the game must have started the gesture by then
         private const float DefiantMaxTime = 3f;    // clip is 1.23 s; safety cap
+        internal const float WaveTime = 1.4f;       // 1.1.1: the whole wave, eased in and out
+        private const float WaveSwings = 3f;        // full side-to-side swings in WaveTime
+        private const float WaveDeg = 20f;          // forearm swing either side of its centre
+        private const float WaveOut = 14f;          // the swing's centre, out from the head (no hand through it)
+
+        // 1.1.1: the left forearm's swing OUTWARD from the hands-up pose (deg about his forward axis)
+        // this frame, -6..+34 at full swing; 0 when not waving. ArmPose turns it into the arm's side.
+        internal static float WaveAngle(SurrenderState s)
+        {
+            if (s.Gesture != GestureKind.Wave) return 0f;
+            float t = Time.time - s.GestureStart;
+            if (t <= 0f || t >= WaveTime) return 0f;
+            float env = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.2f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((WaveTime - t) / 0.25f));
+            return env * (WaveOut + WaveDeg * Mathf.Sin(2f * Mathf.PI * WaveSwings * t / WaveTime));
+        }
         private static readonly float[] ClearHeights = { 1.35f, 1.65f };
 
         internal static bool OwnsTilt(SurrenderState s) =>
@@ -235,7 +251,7 @@ namespace Mercy
             float now = Time.time;
 
             // The left arm's hand-over to the game's gesture eases in and out.
-            float armTarget = s.Gesture == GestureKind.Defiant || s.Gesture == GestureKind.Wave ? 1f : 0f;
+            float armTarget = s.Gesture == GestureKind.Defiant ? 1f : 0f;
             if (s.GestureArm != armTarget)
                 s.GestureArm = Mathf.MoveTowards(s.GestureArm, armTarget, Time.deltaTime / Mathf.Max(0.01f, Settings.GestureBlend.Value));
 
@@ -267,7 +283,7 @@ namespace Mercy
             {
                 case GestureKind.Wiggle: UpdateWiggle(s, now); return;
                 case GestureKind.Defiant: UpdateArmGesture(s, now, "middle finger"); return;
-                case GestureKind.Wave: UpdateArmGesture(s, now, "wave"); return;
+                case GestureKind.Wave: UpdateWave(s, now); return;
             }
 
             // Nothing running: a pending gesture starts when the moment is right. One at a time.
@@ -301,6 +317,14 @@ namespace Mercy
             if (playing && t < DefiantMaxTime) return;
             s.Gesture = GestureKind.None;
             Log(s, $"{what} done ({t:0.0} s), left hand back up");
+        }
+
+        private static void UpdateWave(SurrenderState s, float now)
+        {
+            if (!StillValid(s, out string why)) { Cancel(s, why); return; }
+            if (now - s.GestureStart < WaveTime) return;
+            s.Gesture = GestureKind.None;
+            Log(s, "wave done, left hand still up");
         }
 
         private static void TryStartWiggle(SurrenderState s, float now)
@@ -351,10 +375,11 @@ namespace Mercy
             if (now < s.GestureCheckAt) return;
             s.GestureCheckAt = now + CheckEvery;
             if (!CanStart(s, needsRoom: false, out s.GestureBlock)) return;
-            if (!ArmGestureReady(s)) return;
+            if (!s.LastCovered) { s.GestureBlock = "you're not watching him"; return; }
             s.WavePendingUntil = -1f;
-            StartArmGesture(s, now, GestureKind.Wave, EInteraction.FriendlyGesture);
-            Log(s, $"waves to {Restraint.Name(s.Captor)} (left hand; right hand stays up)");
+            s.Gesture = GestureKind.Wave;
+            s.GestureStart = now;
+            Log(s, $"waves to {Restraint.Name(s.Captor)} (left hand, {WaveSwings:0} swings in {WaveTime:0.0} s; right hand stays up)");
         }
 
         private static bool ArmGestureReady(SurrenderState s)
@@ -477,7 +502,7 @@ namespace Mercy
             Player bot = s.Bot;
             if (s.Dead || bot == null || bot.MovementContext == null || !Perception.Alive(bot)) return;
             if (had == GestureKind.Wiggle) bot.MovementContext.SetTilt(0f);
-            else if (had == GestureKind.Defiant || had == GestureKind.Wave)
+            else if (had == GestureKind.Defiant)
             {
                 IAnimatedInteractions ai = Interactions(bot);
                 if (ai != null && ai.IsInteractionPlaying) ai.ForceStopInteractions();

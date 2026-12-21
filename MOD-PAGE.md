@@ -54,7 +54,7 @@
 - **Surrender is rare, and earned.** A bot weighs his own fight: his wounds, rounds cracking past his head, an empty magazine, being outnumbered, a squad that is down or gone. His nerve matters, and with SAIN so does his personality. A cornered Scav folds long before a PMC does, and a GigaChad holds out longest of all.
 - **Only the gun in his hands goes down.** Whatever is slung or holstered stays on him until someone makes him drop it.
 - **He takes orders.** On your knees. Hands on your head. Turn around. Drop your kit. Armour off. Follow me. Move there. Patch yourself up. He does it with the game's own animations and voice lines: kneels, laces his fingers behind his head, answers, pleads, mutters under his breath. Told to follow, he keeps up, and jogs to catch up if he falls behind.
-- **He doesn't always comply.** Told to drop his weapons, he may keep a pistol back. The bold ones will flip you off with one hand while the other stays up.
+- **He doesn't always comply.** Told to drop his weapons, he may keep a pistol back. The bold ones will flip you off with one hand while the other stays up; the timid ones may give you a wave.
 - **He reads the room.** A warning shot past his ear freezes him. Look away, reload or holster, and he notices a moment later, the way a person would.
 - **He takes his chance.** Give him an opening and he weighs it: the gun at his feet, the one still on him, how far you are, his legs, a way out. He might scramble for it, draw, bolt, or slip quietly into cover.
 - **Walk away and he gets clear.** He waits until he's sure you're gone, then keeps his distance, picks up a gun lying nearby, or hides. Once you're out of his sight he decides whether to go back for his own gun: the brave ones often do, but never while you can see him or the gun.
@@ -138,11 +138,8 @@ Only the settings worth changing are listed; the rest are tuned for you. Tick **
 - **COMET**: tested alongside it. Works together without issues.
 - **Looting Bots, Pit Fireteam**: supported, not yet tested in a raid.
 - **Questing Bots** and other AI mods: not tested.
+- **[Euphoria-Style Ragdolls](https://sp-mod.com/mod/3237/euphoria-style-ragdolls)**: supported. A knocked-down bot won't give up until he's back on his feet.
 - **Fika**: not supported.
-
-**Not compatible:**
-
-- **[Euphoria-Style Ragdolls](https://sp-mod.com/mod/3237/euphoria-style-ragdolls)**: don't run the two together.
 
 ### Good to know
 

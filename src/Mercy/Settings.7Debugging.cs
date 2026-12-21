@@ -26,6 +26,7 @@ namespace Mercy
         internal static ConfigEntry<bool> StopLeftoverMove;            // 1.1.1 (Joel asked for it)
         internal static ConfigEntry<KeyboardShortcut> ProneKey;       // 1.1.1 (Joel asked for it)
         internal static ConfigEntry<KeyboardShortcut> WaveKey;        // 1.1.1 (Joel asked for it)
+        internal static ConfigEntry<KeyboardShortcut> KnockdownKey;   // 1.1.1 (Joel asked for it)
         internal static Fixed<KeyboardShortcut> ForceGrabKey;
         internal static Fixed<KeyboardShortcut> KillKey;
 #if ALLIES
@@ -120,6 +121,8 @@ namespace Mercy
                 Text("Needs Debug keys on. The bot under your crosshair lies down, surrenders once he is down, then is laid down again five times after he gets up. He should end up on his feet, and the order menu should work while he is down.", false));
             WaveKey = c.Bind(S7, "Test: wave key", new KeyboardShortcut(KeyCode.Backspace, KeyCode.LeftShift),
                 Text("Needs Debug keys on. The held bot under your crosshair waves to his captor as soon as he can (no roll). The log says why if he can't yet.", false));
+            KnockdownKey = c.Bind(S7, "Test: surrender after a knockdown key", new KeyboardShortcut(KeyCode.RightBracket, KeyCode.LeftControl, KeyCode.LeftShift),
+                Text("Needs Debug keys and Euphoria-Style Ragdolls. Arms the bot under your crosshair: knock him down within 30 s (shoot him) and he surrenders to you the moment he's back on his feet, never while he's down.", false));
             StopLeftoverMove = c.Bind(S7, "Test: stop leftover movement", true,
                 Text("Leave on. On: a bot stops where he gives up. Off: the old behaviour, a bot that gave up while running keeps going (walks off with his hands up, slides on his knees). For comparing with the key above.", false));
             // Key: force run: The held bot under your crosshair runs now (no roll).
