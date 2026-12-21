@@ -53,11 +53,11 @@
 
 - **Surrender is rare, and earned.** A bot weighs his own fight: his wounds, rounds cracking past his head, an empty magazine, being outnumbered, a squad that is down or gone. His nerve matters, and with SAIN so does his personality. A cornered Scav folds long before a PMC does, and a GigaChad holds out longest of all.
 - **Only the gun in his hands goes down.** Whatever is slung or holstered stays on him until someone makes him drop it.
-- **He takes orders.** On your knees. Hands on your head. Turn around. Drop your kit. Armour off. Follow me. Move there. Patch yourself up. He does it with the game's own animations and voice lines: kneels, laces his fingers behind his head, answers, pleads, mutters under his breath.
+- **He takes orders.** On your knees. Hands on your head. Turn around. Drop your kit. Armour off. Follow me. Move there. Patch yourself up. He does it with the game's own animations and voice lines: kneels, laces his fingers behind his head, answers, pleads, mutters under his breath. Told to follow, he keeps up, and jogs to catch up if he falls behind.
 - **He doesn't always comply.** Told to drop his weapons, he may keep a pistol back. The bold ones will flip you off with one hand while the other stays up.
 - **He reads the room.** A warning shot past his ear freezes him. Look away, reload or holster, and he notices a moment later, the way a person would.
 - **He takes his chance.** Give him an opening and he weighs it: the gun at his feet, the one still on him, how far you are, his legs, a way out. He might scramble for it, draw, bolt, or slip quietly into cover.
-- **Walk away and he gets clear.** He waits until he's sure you're gone, then keeps his distance, goes back for his own gun when it's safe, picks up one lying nearby, or hides.
+- **Walk away and he gets clear.** He waits until he's sure you're gone, then keeps his distance, picks up a gun lying nearby, or hides. Once you're out of his sight he decides whether to go back for his own gun: the brave ones often do, but never while you can see him or the gun.
 
 ![A bot with his hands behind his head in front of a burning warehouse](https://raw.githubusercontent.com/JoelHauser/Mercy/main/docs/images/orders.jpg)
 
@@ -113,7 +113,7 @@ Unzip into your SPT folder, so `Mercy.dll` lands in `BepInEx\plugins`. Client on
 
 The orders: **Drop weapons, Drop kit, Armour off, Follow me / Stay, Get down, Stand up, Hands on head, Hands up, Turn around, Move there, Let go, Patch yourself up.**
 
-Drop meds near a wounded prisoner and he may pick them up and use them. A man you treated trusts you more.
+Order a wounded prisoner to **Patch yourself up** and he treats himself with his own meds. Drop meds near him and he may pick them up and use them; whatever he doesn't use, he drops back for you. A man you treated trusts you more, and if you let him go, neither of you fires at the other for a couple of minutes.
 
 Every key can be rebound in F12 under **5. Commands and dialogue**.
 
@@ -124,12 +124,12 @@ In the F12 menu, under **Mercy**, in seven numbered sections:
 1. **General**: natural surrenders, PMCs, bots taking prisoners, your teammates, the order menu, bosses (off by default).
 2. **Surrender**: how readily Scavs and PMCs give up, and how long before they can again.
 3. **Captors and squads**: how often bots take, spare or ignore a prisoner, whether they take his gear, and how ruthless they are.
-4. **Prisoner escape and recovery**: how often a prisoner tries his luck, and whether he goes back for a gun or a knife.
+4. **Prisoner escape and recovery**: how often a prisoner tries his luck, whether he goes back for a gun or a knife, and whether a man you let go returns for his own gun once you're out of sight.
 5. **Commands and dialogue**: keys, menu size, hints and voice lines.
 6. **Animations**: stance, hands behind the head, kneeling styles and gestures.
 7. **Debugging**: for testing; leave it alone.
 
-Tick **Advanced settings** for the SAIN and ORBIT options and the layer priorities.
+Only the settings worth changing are listed; the rest are tuned for you. Tick **Advanced settings** for the SAIN and ORBIT options and the layer priorities.
 
 ### Compatibility
 
@@ -139,6 +139,10 @@ Tick **Advanced settings** for the SAIN and ORBIT options and the layer prioriti
 - **Looting Bots, Pit Fireteam**: supported, not yet tested in a raid.
 - **Questing Bots** and other AI mods: not tested.
 - **Fika**: not supported.
+
+**Not compatible:**
+
+- **[Euphoria-Style Ragdolls](https://sp-mod.com/mod/3237/euphoria-style-ragdolls)**: don't run the two together.
 
 ### Good to know
 

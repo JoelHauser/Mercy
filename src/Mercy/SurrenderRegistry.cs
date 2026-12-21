@@ -50,6 +50,7 @@ namespace Mercy
         internal float Protection;         // best armour class worn / 6
 
         internal float DefiantCooldownUntil;    // middle finger, kept across recaptures
+        internal float WaveCooldownUntil;       // 1.1.1 wave, kept across recaptures
 
         // As an observer of other men's surrenders (Restraint.cs): his own disposition, rolled
         // once per raid, and the men he saw go for a weapon after giving up.
@@ -148,6 +149,7 @@ namespace Mercy
             if (world != null) MercyPlugin.Try("prewarm", SainAdapter.Prewarm);
             if (world != null) MercyPlugin.Try("menu prewarm", Runtime.Menu.Prewarm);   // 0.31.4
             if (world != null) MercyPlugin.Try("prewarm orbit", OrbitAdapter.Prewarm);
+            if (world != null) MercyPlugin.Try("prewarm euphoria", EuphoriaAdapter.Prewarm);
             if (world != null) MercyPlugin.Try("comet", CometAdapter.TryPatch);   // 0.31.7
             if (world != null) MercyPlugin.Try("prewarm orbit objectives", OrbitObjectives.Prewarm);
             if (world != null) MercyPlugin.Try("prewarm looting bots", () => { bool _ = LootingBotsAdapter.Present; });
@@ -217,6 +219,14 @@ namespace Mercy
         {
             if (bot == null || captor == null || !Settings.Enabled.Value) return;
             EnsureRaid();
+
+            // 1.1.1 (Forge issue #2): never while Euphoria-Style Ragdolls has his body (a ragdoll can't drop
+            // a gun or hold its hands up). Every source, debug keys included: he can be asked again once up.
+            if (EuphoriaAdapter.Down(bot))
+            {
+                MercyPlugin.Log.LogInfo($"{Scenarios.Label(bot)}: no surrender to {Restraint.Name(captor)} ({reason}): knocked down (Euphoria-Style Ragdolls has his body until he is up)");
+                return;
+            }
 
             // 0.21.0: the fire that broke his last hold-up (or that he or this captor is under) is
             // still on: nobody gives up or is taken in the middle of it. Debug keys and scenario
@@ -369,6 +379,7 @@ namespace Mercy
             s.GestureArm = 0f;
             s.WigglePendingUntil = -1f;
             s.DefiantPendingUntil = -1f;
+            s.WavePendingUntil = -1f;
             s.PendingVoice = null;
             s.VerifyAt = -1f;
             s.VerifyClip = null;
@@ -675,7 +686,14 @@ namespace Mercy
                 try { Presence.Update(s, dt); } catch (System.Exception e) { MercyPlugin.Report("presence", e); }
                 try { Gestures.Update(s); } catch (System.Exception e) { MercyPlugin.Report("gestures", e); }
 
-                if (s.ArmsUp)
+                try { HandsPose.TrackLyingDown(s); } catch (System.Exception e) { MercyPlugin.Report("lying down", e); }
+                if (s.LyingDown)
+                {
+                    // 1.1.1: on the ground (or going down, or getting up): the game's prone pose, hands
+                    // down; they go up once he is on his feet (HandsPose.TrackLyingDown).
+                    s.Progress -= dt / HandsPose.ProneLower;
+                }
+                else if (s.ArmsUp)
                 {
                     // Raise only once the hands are empty, so he never poses holding a gun.
                     if (!s.DropPending)

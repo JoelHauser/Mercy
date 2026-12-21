@@ -17,6 +17,15 @@ namespace Mercy
 
         internal static Vector3 Chest(Player p) => p.Position + Vector3.up * 1.2f;
 
+        // 1.1.1: where his chest really is (prone, kneeling, crouched): the ribcage bone, else
+        // Chest. The order menu aimed at Chest's fixed 1.2 m, empty air over a man lying down: a
+        // prone prisoner fell outside its 15 deg cone and took no orders (a player's video).
+        internal static Vector3 Body(Player p)
+        {
+            try { Transform t = p.PlayerBones?.Ribcage?.Original; if (t != null) return t.position; } catch { }
+            return Chest(p);
+        }
+
         internal static bool LineClear(Vector3 from, Vector3 to) =>
             !Physics.Linecast(from, to, LayersMaskController.HighPolyWithTerrainMask);
 

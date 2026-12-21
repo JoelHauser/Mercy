@@ -17,7 +17,7 @@ namespace Mercy
     {
         public const string PluginGuid = "com.mybutthasarash.mercy";
         public const string PluginName = "Mercy";
-        public const string PluginVersion = "1.1.0";
+        public const string PluginVersion = "1.1.1";
 
         // Brain names, as SAIN lists them: Scavs (Assault, CursAssault) and PMCs
         // (PmcBear, PmcUsec, plus SPT's "PMC").
@@ -96,6 +96,8 @@ namespace Mercy
             _teardown.Add(ScenarioStaging.Clear);
             _teardown.Add(LootingBotsAdapter.Reset);
             _teardown.Add(SurrenderRegistry.Clear);
+            _teardown.Add(DebugMidRun.Clear);
+            _teardown.Add(DebugProne.Clear);
             // 0.29.0: confirmed deaths for the boss last-survivor rule (fires on death only, not despawn).
             EFT.Player.OnPlayerDeadStatic += BossSquad.OnDeath;
             EFT.Player.OnPlayerDeadStatic += Truce.OnDeath;   // allies: a kill turns his whole squad

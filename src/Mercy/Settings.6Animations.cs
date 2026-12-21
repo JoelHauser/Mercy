@@ -21,6 +21,7 @@ namespace Mercy
         internal static Fixed<bool> TurnSteps;
         internal static ConfigEntry<bool> Wiggle;
         internal static ConfigEntry<bool> Defiant;
+        internal static ConfigEntry<bool> Wave;   // 1.1.1 (Joel)
         internal static Fixed<bool> DemeanorEnabled;
         internal static ConfigEntry<bool> HeadMovement;
         internal static Fixed<bool> KneelIdle;
@@ -62,6 +63,7 @@ namespace Mercy
         internal static Fixed<float> DefiantDelayMin;
         internal static Fixed<float> DefiantDelayMax;
         internal static Fixed<float> DefiantWindow;
+        internal static Fixed<float> WaveChance, WaveMaxChance, WaveCooldown, WaveDelayMin, WaveDelayMax, WaveWindow;   // 1.1.1
         internal static Fixed<float> GestureBlend;
         internal static Fixed<float> DemeanorStrength;
         internal static Fixed<float> GlanceMin;
@@ -135,6 +137,8 @@ namespace Mercy
                 Text("Now and then a held bot leans left and right with his hands up (the friendly wiggle).", false));
             Defiant = c.Bind(S6, "Middle finger", true,
                 Text("A held bot may flip you off once with his left hand while the right stays up. Only a gesture: no fight, no draw.", false));
+            Wave = c.Bind(S6, "Wave", true,
+                Text("A held bot may wave to his captor once with his left hand while the right stays up. His own choice: timid bots more often, bold ones rarely.", false));
             // Demeanor styles: Each held bot carries himself one of four ways (resigned, frightened, cautious,
             // defiant), shaping how he kneels, looks, fidgets and speaks. Never changes what he decides.
             DemeanorEnabled = Fix(true);
@@ -233,6 +237,18 @@ namespace Mercy
             // Middle finger: window (s): A chosen gesture waits at most this long for a suitable moment, else it
             // is skipped.
             DefiantWindow = Fix(8f);
+            // 1.1.1 Wave: chance: Per surrender, rolled once after he settles (only when he didn't choose the
+            // middle finger), raised for timid personalities, lowered for bold ones and a defiant demeanor.
+            WaveChance = Fix(0.08f);
+            // Wave: max chance: Cap on the final per-surrender chance.
+            WaveMaxChance = Fix(0.2f);
+            // Wave: cooldown (s): Per bot, kept across recaptures.
+            WaveCooldown = Fix(600f);
+            // Wave: after settling min / max (s): When the roll happens after his arms are fully up.
+            WaveDelayMin = Fix(4f);
+            WaveDelayMax = Fix(12f);
+            // Wave: window (s): A chosen wave waits at most this long for a suitable moment, else it is skipped.
+            WaveWindow = Fix(8f);
             // Gesture arm blend (s): How quickly the gesturing arm leaves and rejoins the hands-up pose.
             GestureBlend = Fix(0.15f);
             // Demeanor: strength: How different the styles look. 0: everyone neutral.

@@ -17,6 +17,7 @@ namespace Mercy
         Role, Teammate, Cooldown, NotActive, NoTarget, TargetNotLiving, BotTarget, NotPerceived,
         WeaponChange, TooFewReasons, LowPressure, UnderBreakingFire,
         BossNotLastSurvivor, BossNoRollDue,   // 0.29.0: boss last-survivor rule (guards left / rolls spent or no worse)
+        KnockedDown,                          // 1.1.1: Euphoria-Style Ragdolls has his body (EuphoriaAdapter)
         Count
     }
 

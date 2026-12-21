@@ -11,7 +11,7 @@ Last updated: 2026-12-11 ~13:20 (scenario spawn stall solved: NVIDIA cap + Smoot
 | Version | Where | Level |
 |---|---|---|
 | 1.1.0 (in progress, version stays 1.1.0 by Joel's call) | main (this commit); Joel tests in **H:/SPT4.1.X FIKA** (loads faster), which is currently on E7F44475 (first ally build) for a spawn A/B test; the latest build of this code (58A965CA) was installed there before | 1.1.0 checklist mostly **verified in raid** 2026-12-10 (FIKA install): menu, Move there, Patch yourself up + dropped meds (after two fixes: GetRootItem only climbs merged containers -> Carried used IsChildOf; meds must list the DamageEffect: Medic.Cures), give-back of unused meds, trust x0.60, Follow catch-up with arms down (Joel: works as intended), friendly truce + bottom-right notification fired. **Allies** (docs/plans/1.2.0-allies.md, Allies.cs) **build passed**; first ally raid verified joins / Take point / Split up / Regroup orders; movement rework (heading from your movement, settle/sprint hysteresis, 2.5 m personal space), Take point = his own AI, kill-turns-squad (Truce.OnDeath) and the spawn LoadState diagnostic NOT yet seen working in game |
-| 1.1.0 | main, tag v1.1.0, GitHub release (Latest) 2026-12-18; installed in H:/SPT4.1.X + FIKA (DLL 36C3DC35) | prisoner meds, Patch yourself up, Move there, Stay/Follow fixes, truce fix, own gun when you're out of sight (one choice); allies left out (compile switch). Run in game 2026-12-10/11 except the 120 s treated truce and the out-of-sight gun choice |
+| 1.1.0 | main fa41d0c, tag v1.1.0 (re-pointed 2026-12-18 for the settings clean-up), GitHub release (Latest), DLL 92F5F529; installs still hold 36C3DC35 (pre-clean-up) | prisoner meds, Patch yourself up, Move there, Stay/Follow fixes, truce fix, own gun when you're out of sight (one choice); allies left out (compile switch). Run in game 2026-12-10/11 except the 120 s treated truce and the out-of-sight gun choice |
 | 1.0.0 | main, tag v1.0.0, GitHub release (Latest) 2026-11-22; packed + installed 2026-11-22 (hash-verified; 0.31.8 DLL + cfg in that session scratchpad `backup-0.31.8`) | 0.31.8 code with the version bumped; 0.31.8 verified in raid (log, 2026-11-22, COMET 1.0.0 on): 8 natural surrenders, 3 bot custodies, 1 clean walk-up (8.5 m), 1 straight-line gun fetch, 0 Mercy/COMET warnings, 0 leaks. Still unseen: the walk-up `stuck (...)` detail (no stall happened) and the fetch detour/door paths |
 | 0.31.8 | main (committed + pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.7 DLL + cfg in that session scratchpad `backup-0.31.7`) | build passed; gun fetch route-length rule, door waits in fetch/keep-away stall clocks, captor walk-up stall diagnostics; COMET recognition checked (no change); not run in game |
 | 0.31.7 | main @ da7051d (pushed 2026-11-22, no tag/release); packed + installed 2026-11-22 (hash-verified; 0.31.6 DLL + cfg in that session scratchpad `backup-0.31.6`) | build passed; COMET 1.0.0 compatibility: CometAdapter keeps COMET movement recovery off bots a Mercy layer drives (lookup replayed on installed COMET.dll); notes releases-0.31.md, docs/engine/integrations.md; verified in raid with COMET 1.0.0 (log, 2026-11-22): COMET escape runs and captor walk-ups uninterrupted, 0 leaks/errors |
@@ -40,6 +40,50 @@ Last updated: 2026-12-11 ~13:20 (scenario spawn stall solved: NVIDIA cap + Smoot
 No GitHub release exists for any version. Joel decides commits/pushes.
 
 ## Objective in progress
+
+**1.1.1 pre-release (2026-12-20): tag v1.1.1-beta.1, GitHub pre-release (1.1.0 stays Latest), asset Mercy-1.1.1.zip. Everything below from 2026-12-20 is in it. FIKA install holds the same code as 31191379 (logs 1.1.0).**
+
+**2026-12-20: leftover movement after a surrender (from a player's video, SAIN on, no log): implemented, build passed, uncommitted, not installed, unrun.**
+Seen: a man ordered to kneel slid around at running pace on his knees; men gave up, walked off with their hands
+still up, then walked up to the player (likely Mercy's own StayPut walking him back to his spot). Cause in code
+(EFT 0.16.9 + SAIN 4.5.1 decompiles): SAIN steers by input (`PlayerMovementController.SetTargetMoveDirection`:
+pauses BotMover, `Player.Move(dir)`); `MovePlayerState` keeps that direction until the next Move call, and SAIN
+stops ticking once its layers are off. Also BotMover walks any leftover path whatever layer runs. Mercy's Start
+never cleared either; `Hold` only stopped our own path (StopMove doesn't zero the input). Fix:
+`SurrenderLogic.StopForeignMove` (StopMove + `Player.Move(Vector2.zero)` + sprint off) at the layer's Start and in
+`Hold`, logged once ("was still moving when he gave up (a held move input, X m/s, ...)"); `Kneel.TryBegin` waits
+on a path or real speed > 0.3 m/s; `Kneel.CheckMoved` zeroes it and stands him up if carried > 0.5 m off the
+kneel spot (warning names the active layer). Test: hold up a bot while he runs, then order Kneel; leave one standing.
+Debug (Joel asked 2026-12-20; 2 new bound settings in 7. Debugging, 63 -> 65): **Test: surrender mid-run key**
+(Shift+[, needs Debug keys) drives the bot under the crosshair as SAIN does (DebugMidRun.cs: mover stopped + paused,
+Player.Move forward, sprint) for 1.2 s, then surrenders him mid-run; **Test: stop leftover movement** (default on)
+switches the fix off for an A/B (off = the bug).
+Prone prisoner (same video: lying prone with his hands "up", took no orders), build passed (Release B966E956), NOT installed, unrun:
+order menu aimed at `Perception.Chest` (fixed 1.2 m over his feet, empty air over a prone man, outside the 15 deg cone) ->
+`Perception.Body` (Ribcage bone) in OrderMenu.LookedAt/Validate; no pose of ours on a prone body (ArmPosePatch);
+GetUpFromProne no longer stops after 4 tries (every 3 s after, quiet; simplified skeleton asked once).
+Debug **Test: surrender lying down key** (Shift+], DebugProne.cs; bound settings now 66): lays the bot under the crosshair
+down (BotLay.IsLay), surrenders him once prone, re-lays him 5 times after each get-up.
+Joel's lying-down test on C628FB3B: he lay down WITH his hands up (IsInPronePose flips at once, the animator lags).
+Fixed (Release B1A5F083, INSTALLED in FIKA 2026-12-20, was C628FB3B, backup in session scratchpad backup-mercy-fika-C628; unrun): HandsPose.Down = IsInPronePose or EPlayerState ProneIdle/ProneMove/
+Transit2Prone/Prone2Stand; while down (s.LyingDown) the arms lower in 0.3 s and nothing of ours is posed (look, kneel,
+hands on head, gestures off); raise starts 0.35 s after he is on his feet; first get-up waits 0.6-1.4 s so he visibly lies there.
+Wave (Joel): `GestureKind.Wave`, EInteraction.FriendlyGesture (clip tp_gesture_03_friendly 1.3 s; UnityPy streamed curves:
+left palm IK target travels 0.13-0.20 m, right 0.04-0.07 m, so the middle finger's left-arm hand-over). One roll per
+surrender after the finger's moment, none if he chose the finger (s.DefiantChosen); chance 0.08 x personality (Timmy 1.8 ..
+GigaChad 0.4) x (1.2 - 0.4 nerve) x 0.3 if defiant demeanor, max 0.2, cooldown 600 s (BotHistory). Bound: 6. Animations
+"Wave" (on) and 7. Debugging "Test: wave key" (Shift+Backspace, no roll). Bound settings now 68.
+Forge issue #2 (Euphoria-Style Ragdolls 0.22.0, reporter's codepaste log decrypted): a Scav knocked down by Euphoria gave up
+while still a living ragdoll; we dropped his gun from it and posed arms/head on physics bones; Euphoria logged the body
+moving while held and its push-up thrown at 7.1 m/s. Fixed (INSTALLED in FIKA 2026-12-20 as 31191379, was 87492894, backup in session scratchpad backup-mercy-fika-8749; unrun; Euphoria not installed
+here): EuphoriaAdapter (reflection, EuphoriaStylePhysics.Knockdown.IsActive(Player), source 6ca0fba) -> NaturalGate
+KnockedDown, SurrenderInner refuses every source while down, HandsPose.Down true while down. MOD-PAGE still lists Euphoria
+as not compatible: Joel 2026-12-20: remove it once it is confirmed working with Euphoria.
+INSTALLED in H:/SPT4.1.X FIKA 2026-12-20 as 87492894 (wave + everything above; was B1A5F083, backup in session scratchpad
+backup-mercy-fika-B1A5). Unrun, uncommitted.
+INSTALLED in H:/SPT4.1.X FIKA 2026-12-20 as C628FB3B (everything above; was B717E4B1, backed up with the cfg in that
+session scratchpad backup-mercy-fika-B717). Unrun.
+INSTALLED in H:/SPT4.1.X FIKA 2026-12-20 18:02 as B717E4B1 (Release, no allies; was 36C3DC35, backed up with the cfg in that session scratchpad backup-mercy-fika-36C3). Unrun.
 
 **Scenario spawn stall: SOLVED 2026-12-11 13:16 (not Mercy; PC settings).** NVIDIA Smooth Motion (on in the
 driver profile since at least 2026-06-01) plus a 120 fps cap in the NVIDIA Control Panel = 60 real fps. Outside
