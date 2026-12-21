@@ -45,6 +45,7 @@ namespace Mercy
                 SurrenderRegistry.EnsureRaid();
                 if (DebugMidRun.Any) DebugMidRun.Clear();
                 if (DebugProne.Any) DebugProne.Clear();
+                if (DebugKnockdown.Any) DebugKnockdown.Clear();
                 return;
             }
 
@@ -52,6 +53,7 @@ namespace Mercy
             long t0 = Perf.Begin();
             if (DebugMidRun.Any) { try { DebugMidRun.Tick(); } catch (Exception e) { MercyPlugin.Report("mid-run test", e); } }
             if (DebugProne.Any) { try { DebugProne.Tick(); } catch (Exception e) { MercyPlugin.Report("lying-down test", e); } }
+            if (DebugKnockdown.Any) { try { DebugKnockdown.Tick(); } catch (Exception e) { MercyPlugin.Report("knockdown test", e); } }
             try { SurrenderRegistry.Tick(dt); } catch (Exception e) { MercyPlugin.Report("registry", e); }
             Perf.End(Perf.Sec.Registry, t0);
 
@@ -97,6 +99,7 @@ namespace Mercy
             if (Settings.MidRunKey.Value.IsDown()) DebugCommand("surrender mid-run", me);
             if (Settings.ProneKey.Value.IsDown()) DebugCommand("surrender lying down", me);
             if (Settings.WaveKey.Value.IsDown()) DebugCommand("wave", me);
+            if (Settings.KnockdownKey.Value.IsDown()) DebugCommand("surrender after a knockdown", me);
             if (Settings.ForceGrabKey.Value.IsDown()) DebugCommand("force grab", me);
             if (Settings.SurrenderToBotKey.Value.IsDown()) DebugCommand("surrender to his enemy", me);
             if (Settings.KneelKey.Value.IsDown()) DebugCommand("kneel", me);
@@ -151,6 +154,10 @@ namespace Mercy
             else if (command == "surrender lying down")
             {
                 outcome = DebugProne.Start(target, me);
+            }
+            else if (command == "surrender after a knockdown")
+            {
+                outcome = DebugKnockdown.Start(target, me);
             }
             else if (command == "surrender")
             {
@@ -252,7 +259,7 @@ namespace Mercy
             {
                 if (s.Bot == null) continue;
                 float d = me != null ? Vector3.Distance(me.Position, s.Bot.Position) : 0f;
-                _sb.Append($"{(Scenarios.Watching(s.Bot) ? "[scenario] " : "")}{s.Name}: {s.Phase}{(s.Suspended ? " (asleep)" : "")}, order {s.Order}, nerve {s.Nerve:0.00}, arms {s.Weight:0.00}, {d:0} m");
+                _sb.Append($"{(Scenarios.Watching(s.Bot) ? "[scenario] " : "")}{s.Name}: {s.Phase}{(s.Suspended ? " (asleep)" : "")}{(s.LyingDown ? (EuphoriaAdapter.Down(s.Bot) ? " (knocked down: Euphoria)" : " (lying down)") : "")}, order {s.Order}, nerve {s.Nerve:0.00}, arms {s.Weight:0.00}, {d:0} m");
                 if (s.TargetWeapon != null) _sb.Append($", going for {s.TargetWeapon.ShortName.Localized()}");
                 if (s.Phase == Phase.HandsUp)
                 {

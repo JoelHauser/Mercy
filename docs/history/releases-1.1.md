@@ -1,6 +1,11 @@
 # Mercy 1.1.x
 
-## 1.1.1 (pre-release 2026-12-20, tag v1.1.1-beta.1; GitHub pre-release, 1.1.0 stays Latest)
+## 1.1.1 (released 2026-12-20, tag v1.1.1, GitHub Latest; DLL 563279E4 = the build Joel ran in FIKA)
+
+Pre-release v1.1.1-beta.1 first (same day); the full release adds the procedural wave (the game's
+FriendlyGesture dropped the empty left hand to the belt), the knockdown debug key and the overlay's
+lying-down marker. Joel: everything verified in game except a Euphoria knockdown (his Euphoria cfg had
+"Chance to go down" 0); Euphoria now listed as supported on the mod page.
 
 From a player's video (SAIN on), Forge issues #2 and #3, and Joel's requests. Built without allies.
 None of it run in a raid yet except where Joel reports otherwise later.
@@ -15,9 +20,10 @@ None of it run in a raid yet except where Joel reports otherwise later.
   and prone men at any range missed the 15 deg cone (Forge #3).
 - Euphoria-Style Ragdolls (Forge #2): EuphoriaAdapter (Knockdown.IsActive by reflection): no surrender
   while knocked down, no pose on its ragdoll.
-- Wave: the prisoner's own choice (EInteraction.FriendlyGesture, left arm), never with the middle finger.
-- Debug: Test: surrender mid-run key, Test: surrender lying down key, Test: wave key, Test: stop leftover
-  movement. Bound settings 63 -> 68.
+- Wave: the prisoner's own choice, never with the middle finger. Procedural on the raised left forearm
+  (Gestures.WaveAngle in ArmPose): 3 swings in 1.4 s, -6..+34 deg outward.
+- Debug: Test: surrender mid-run key, Test: surrender lying down key, Test: wave key, Test: surrender after a
+  knockdown key, Test: stop leftover movement; overlay marks lying-down / knocked-down prisoners. Bound settings 63 -> 69.
 
 ## 1.1.0 (released 2026-12-18, tag v1.1.0)
 

@@ -98,6 +98,7 @@ namespace Mercy
             _teardown.Add(SurrenderRegistry.Clear);
             _teardown.Add(DebugMidRun.Clear);
             _teardown.Add(DebugProne.Clear);
+            _teardown.Add(DebugKnockdown.Clear);
             // 0.29.0: confirmed deaths for the boss last-survivor rule (fires on death only, not despawn).
             EFT.Player.OnPlayerDeadStatic += BossSquad.OnDeath;
             EFT.Player.OnPlayerDeadStatic += Truce.OnDeath;   // allies: a kill turns his whole squad

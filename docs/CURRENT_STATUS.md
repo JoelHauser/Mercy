@@ -41,6 +41,24 @@ No GitHub release exists for any version. Joel decides commits/pushes.
 
 ## Objective in progress
 
+**After the pre-release (uncommitted; INSTALLED in FIKA 2026-12-20 as E4800F1B, was 31191379, backup in session scratchpad backup-mercy-fika-3119; FIKA now has Euphoria 0.22.0):** debug **Test: surrender after a knockdown key**
+(Ctrl+Shift+], DebugKnockdown.cs; needs Euphoria): knock the armed bot down within 30 s, he tries every frame, refused while
+down, surrenders the moment Euphoria lets go (logs the delay). Overlay marks held bots "(lying down)" / "(knocked down:
+Euphoria)". Bound settings 69.
+
+**1.1.1 RELEASED 2026-12-20 (tag v1.1.1, GitHub Latest, DLL 563279E4 = FIKA install). 4.1.X main install still 1.1.0 (36C3DC35).**
+
+**Joel 2026-12-20 (after two FIKA raids): everything new in 1.1.1 works in game (leftover movement, mid-run/kneel, prone,
+order prompt, procedural wave); Euphoria fixes trusted without a knockdown test (its "Chance to go down" was 0 in the
+FIKA cfg, so no knockdown happened). MOD-PAGE: Euphoria moved from "Not compatible" to Compatibility (supported); wave
+mentioned. Uncommitted since 1396f6c: procedural wave, knockdown debug key, overlay marker, MOD-PAGE, docs.**
+
+**Wave redone (Joel's raid 2026-12-20: the game's FriendlyGesture drops the empty left hand to the belt and snaps it back):**
+procedural now (Gestures.WaveAngle -> ArmPose left forearm about fwd, 3 swings in 1.4 s, -6..+34 deg outward, no game clip,
+no left-arm hand-over). INSTALLED in FIKA as 563279E4 (was E4800F1B, backup in session scratchpad backup-mercy-fika-E480),
+uncommitted, unrun. Same raid confirmed in the log: leftover-movement stops (held input 1.2/1.0 m/s, mover path 2.5 m/s,
+re-applied input 5.4 m/s after surrender) and the lying-down test (hands down, up, raise; 5 re-lays). Euphoria tests not run yet.
+
 **1.1.1 pre-release (2026-12-20): tag v1.1.1-beta.1, GitHub pre-release (1.1.0 stays Latest), asset Mercy-1.1.1.zip. Everything below from 2026-12-20 is in it. FIKA install holds the same code as 31191379 (logs 1.1.0).**
 
 **2026-12-20: leftover movement after a surrender (from a player's video, SAIN on, no log): implemented, build passed, uncommitted, not installed, unrun.**

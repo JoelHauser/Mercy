@@ -23,6 +23,8 @@ namespace Mercy
 
         internal static void Prewarm() => Resolve();
 
+        internal static bool Present { get { Resolve(); return _isActive != null; } }
+
         private static void Resolve()
         {
             if (_resolved) return;
