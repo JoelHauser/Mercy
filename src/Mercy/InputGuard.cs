@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System;
 using System.Collections.Generic;
 using Comfort.Common;
@@ -21,7 +23,8 @@ namespace Mercy
     // quick-use radial (QuickUseSelectorUtil) reacts to PressSlot4..0. Depending on the
     // player's press type (ControlPressTypeOverride) a slot fires on press OR on release.
     //
-    // So the filter is a prefix on InputManager.DispatchInput (one call per delivery; input
+    // So the filter (4.1: a prefix on InputManager.DispatchInput; 5.0: the two patches at the end
+    // of this file, that method being inlined) runs before every delivery (input
     // is delivered from Update or FixedUpdate depending on the game's update queue): the
     // commands are taken out of the list before any node sees them. Nothing about the
     // player's bindings is read back or changed, and nothing else is touched:
@@ -306,7 +309,7 @@ namespace Mercy
         {
             if (Latches.Count == 0) return;
             float now = Time.realtimeSinceStartup;
-            float tail = Mathf.Max(0.06f, 2f * Time.fixedDeltaTime);
+            float tail = UMath.Max(0.06f, 2f * Time.fixedDeltaTime);
             bool changed = false;
             for (int i = Latches.Count - 1; i >= 0; i--)
             {
@@ -332,7 +335,14 @@ namespace Mercy
             if (!Owning && _claimFrame >= 0) Release();   // lapsed without a Release (menu stopped)
         }
 
-        internal static void Filter(List<ECommand> commands)
+        internal static void Deliver(Il2CppSystem.Collections.Generic.List<ECommand> commands)
+        {
+            if (!Engaged || commands == null || commands.Count == 0) return;
+            try { Filter(commands); }
+            catch (Exception e) { MercyPlugin.Report("input guard", e); }
+        }
+
+        private static void Filter(Il2CppSystem.Collections.Generic.List<ECommand> commands)
         {
             ExpireLatches();
             bool owning = Owning;
@@ -352,17 +362,28 @@ namespace Mercy
         }
     }
 
-    // InputManager.DispatchInput(List<ECommand>, float[]): one call per input delivery, before
-    // InputTree passes the list to any node (see InputGuard).
-    [HarmonyPatch(typeof(InputManager), nameof(InputManager.DispatchInput))]
-    internal static class DispatchInputPatch
+    // SPT 5.0: DispatchInput and DeliverInput are inlined into their callers on 1.3.5, so no patch
+    // on them ever runs. The commands are taken out in the two places before delivery instead:
+    //   - right after InputPreset.UpdateInput has collected this frame's commands (InputManager.Update
+    //     collects and, when input is delivered on updates, delivers in the same call);
+    //   - before InputManager.FixedUpdate delivers a list collected in an earlier frame (the menu may
+    //     have been closed or opened in between).
+    internal sealed class InputCollectedPatch : MercyPatch
     {
-        [HarmonyPrefix]
-        private static void Prefix(List<ECommand> commandsList)
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(InputPreset), nameof(InputPreset.UpdateInput));
+
+        [PatchPostfix]
+        private static void Postfix(Il2CppSystem.Collections.Generic.List<ECommand> commands) => InputGuard.Deliver(commands);
+    }
+
+    internal sealed class InputFixedPatch : MercyPatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(InputManager), nameof(InputManager.FixedUpdate));
+
+        [PatchPrefix]
+        private static void Prefix(InputManager __instance)
         {
-            if (!InputGuard.Engaged || commandsList == null || commandsList.Count == 0) return;
-            try { InputGuard.Filter(commandsList); }
-            catch (Exception e) { MercyPlugin.Report("input guard", e); }
+            if (InputGuard.Engaged) InputGuard.Deliver(__instance._commandsList);
         }
     }
 }

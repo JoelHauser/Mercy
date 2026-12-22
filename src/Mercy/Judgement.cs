@@ -74,7 +74,7 @@ namespace Mercy
             if (g != null)
                 for (int i = 0; i < g.MembersCount && i < 6; i++)
                 {
-                    BotOwner m = g.Member(i);
+                    BotOwner m = g.BotAt(i);
                     if (m == null || m == o || m.IsDead) continue;
                     EnemyInfo e = Perception.InfoAbout(m, prisoner);
                     if (e != null && e.LastGetHitTime > 0f && now - e.LastGetHitTime < mem) { why = $"he shot {Restraint.Name(m.GetPlayer)} {now - e.LastGetHitTime:0} s ago"; return true; }
@@ -90,7 +90,7 @@ namespace Mercy
             why = null;
             if (!KnownViolence(o, s.Bot, out string v)) return 1f;
             why = v;
-            return 1f / Mathf.Sqrt(Settings.ViolenceWeight.Value);
+            return 1f / UMath.Sqrt(Settings.ViolenceWeight.Value);
         }
 
         // ---- notice: what a captor can see of the weapons left on him --------------------------
@@ -111,8 +111,8 @@ namespace Mercy
             Item pistol = p.Equipment.GetSlot(EquipmentSlot.Holster)?.ContainedItem;
             if (pistol != null)
             {
-                float d = Vector3.Distance(cs.Bot.Position, p.Position);
-                if (d <= Settings.HolsterSeenWithin.Value && Perception.LineClear(Perception.Eye(cs.Bot), Perception.Chest(p) - Vector3.up * 0.25f))
+                float d = UMath.Distance(cs.Bot.Position, p.Position);
+                if (d <= Settings.HolsterSeenWithin.Value && Perception.LineClear(Perception.Eye(cs.Bot), UMath.Sub(Perception.Chest(p), UMath.Mul(UMath.Vector3Up, 0.25f))))
                 { how = $"in his holster ({d:0.0} m)"; return pistol; }
             }
             return null;
@@ -147,7 +147,7 @@ namespace Mercy
             }
             float exp = Experience(cs.Owner);
             float p = (visible != null ? (how.StartsWith("slung") ? 0.9f : 0.6f) : 0.85f) * (1f + 0.4f * exp);
-            p = Mathf.Clamp(p, 0f, 0.98f);
+            p = UMath.Clamp(p, 0f, 0.98f);
             float roll = Dice.Value;
             string what = $"{Compliance.Name(seen)} {(visible != null ? how : "he saw on him earlier and didn't see land")}";
             log.Append($"a {what}: notices? chance {p:0.00} (experience {exp:0.00}), roll {roll:0.00} -> ");
@@ -161,7 +161,7 @@ namespace Mercy
                 CaptorVoice.Say(cs.Bot, CaptorLine.Warn);
                 cs.Plan.Insert(cs.Step, OrderKind.DropWeapons);
                 cs.NextOrderAt = now + Dice.Range(1.2f, 2.5f);
-                cs.HoldUntil = Mathf.Max(cs.HoldUntil, now + 12f);
+                cs.HoldUntil = UMath.Max(cs.HoldUntil, now + 12f);
                 return;
             }
             log.Append($"notices it again after {cs.Repeats} demand(s): ");
@@ -203,7 +203,7 @@ namespace Mercy
             return fa != null && fb != null && fa != fb;
         }
 
-        private static float Cap(float c) => Mathf.Clamp(c, 0f, Settings.ExecuteMax.Value);
+        private static float Cap(float c) => UMath.Clamp(c, 0f, Settings.ExecuteMax.Value);
 
         // ---- 0.18.0: intent, decided once when he takes custody ------------------------------------
 
@@ -245,7 +245,7 @@ namespace Mercy
             // his decision about this man: the release isn't weighed again (no second roll).
             cs.Unsafe = true;
             cs.ReleaseJudged = true;
-            cs.HoldUntil = Mathf.Min(cs.HoldUntil, now + Dice.Range(3f, 6f));
+            cs.HoldUntil = UMath.Min(cs.HoldUntil, now + Dice.Range(3f, 6f));
             if (cs.Step < cs.Plan.Count - 1) cs.Step = cs.Plan.Count - 1;
             CaptorVoice.Say(cs.Bot, CaptorLine.Warn);
             Log(log.Append("warns him once more and lets him go soon, keeping his distance (nothing of his fetched)").ToString());
@@ -282,7 +282,7 @@ namespace Mercy
                 return false;
             }
             float now = Cap(Settings.LethalIntent.Value * k);
-            float add = cs.IntentChance >= 0.999f ? 1f : Mathf.Clamp01(1f - (1f - now) / (1f - cs.IntentChance));
+            float add = cs.IntentChance >= 0.999f ? 1f : UMath.Clamp01(1f - (1f - now) / (1f - cs.IntentChance));
             float roll = Dice.Value;
             bool lethal = roll < add;
             Log(head + $"something new since he took him ({(cs.Incomplete ? "a weapon kept back" : "")}{(cs.Incomplete && hurt && !cs.IntentHurt ? ", " : "")}{(hurt && !cs.IntentHurt ? "he learned the man shot at them" : "")}): " +
@@ -478,11 +478,11 @@ namespace Mercy
             try { layer = k.Owner.Brain?.ActiveLayerName() ?? "?"; } catch { }
             Restraint.TryGet(k.Prisoner, k.Captor, out RestraintEntry e);
             EnemyInfo info = Perception.InfoAbout(k.Owner, k.Prisoner);
-            Vector3 to = Perception.Chest(k.Prisoner) - Perception.Eye(k.Captor);
+            Vector3 to = UMath.Sub(Perception.Chest(k.Prisoner), Perception.Eye(k.Captor));
             float aim = Vector3.Angle(k.Captor.LookDirection, to);
             return $"layer {layer}, game target {(goal == null ? "none" : Restraint.Name(Perception.PlayerOf(goal.Person)))}, SAIN target {k.SainGoal}{(k.SainSteers > 0 ? $" (steered {k.SainSteers}x)" : "")}, " +
                    $"hands {Arsenal.DescribeHands(k.Captor)}, sees him {sees} (EnemyInfo {(info == null ? "none" : $"visible {info.IsVisible}, ignore flag {info.IgnoreUntilAggression}")}), " +
-                   $"{to.magnitude:0.0} m, his aim {aim:0} deg off him, restraint {(e == null ? "none" : $"{e.Kind}{(e.Final ? " (final)" : "")}")}, " +
+                   $"{UMath.Magnitude(to):0.0} m, his aim {aim:0} deg off him, restraint {(e == null ? "none" : $"{e.Kind}{(e.Final ? " (final)" : "")}")}, " +
                    $"still holding fire {Restraint.HoldsFire(k.Captor, k.Prisoner)}, shielded {ScenarioShield.Blocks(k.Captor, k.Prisoner)}, prisoner {k.State?.Phase}";
         }
 

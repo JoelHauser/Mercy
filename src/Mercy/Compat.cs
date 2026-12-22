@@ -1,3 +1,4 @@
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -137,13 +138,13 @@ namespace Mercy
                 PropertyInfo owner = bot != null ? HarmonyLib.AccessTools.Property(bot, "BotOwner") : null;
                 _ownerRead = FastGetter<BotOwner>.For(owner);
                 string version = comet.GetName().Version?.ToString(3) ?? "?";
-                if (scope == null || scope.ReturnType != typeof(bool) || _ownerRead == null || MercyPlugin.Harmony == null)
+                if (scope == null || scope.ReturnType != typeof(bool) || _ownerRead == null)
                 {
                     MercyPlugin.Log.LogWarning($"COMET {version} found, but its movement recovery didn't match 1.0.0 (different version?): " +
                         "it may also try to unstick bots our layers are walking");
                     return;
                 }
-                MercyPlugin.Harmony.Patch(scope, postfix: new HarmonyLib.HarmonyMethod(typeof(CometAdapter), nameof(ScopePostfix)));
+                if (!new CometScopePatch(scope).TryEnable()) return;
                 Patched = true;
                 MercyPlugin.Log.LogInfo($"COMET {version} found: its movement recovery leaves a bot alone while a Mercy layer drives him");
             }
@@ -155,6 +156,14 @@ namespace Mercy
 
         // Runs for every COMET bot every frame (its enrollment check) and on every recovery sample:
         // four reads while nobody is held, guarded, running from a captor or staged.
+        private sealed class CometScopePatch : MercyTargetPatch
+        {
+            internal CometScopePatch(MethodBase target) : base(target) { }
+
+            [PatchPostfix]
+            private static void Postfix(object __0, ref bool __result) => ScopePostfix(__0, ref __result);
+        }
+
         private static void ScopePostfix(object __0, ref bool __result)
         {
             if (!__result) return;
@@ -310,9 +319,9 @@ namespace Mercy
         private static float FlatSegmentDistance(Vector3 p, Vector3 a, Vector3 b)
         {
             Vector2 P = new Vector2(p.x, p.z), A = new Vector2(a.x, a.z), B = new Vector2(b.x, b.z);
-            Vector2 ab = B - A;
-            float t = ab.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector2.Dot(P - A, ab) / ab.sqrMagnitude) : 0f;
-            return Vector2.Distance(P, A + ab * t);
+            Vector2 ab = UMath.Sub(B, A);
+            float t = UMath.SqrMagnitude(ab) > 1e-4f ? UMath.Clamp01(UMath.Dot(UMath.Sub(P, A), ab) / UMath.SqrMagnitude(ab)) : 0f;
+            return UMath.Distance(P, UMath.Add(A, UMath.Mul(ab, t)));
         }
 
         internal static void Prewarm() => Resolve();

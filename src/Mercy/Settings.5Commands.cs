@@ -1,6 +1,8 @@
 using BepInEx.Configuration;
 using UnityEngine;
 
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
+
 namespace Mercy
 {
     // F12 section "5. Commands and dialogue": the order menu, orders, compliance, voice.

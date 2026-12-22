@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using EFT;
 using UnityEngine;
 using UnityEngine.AI;
@@ -12,10 +13,10 @@ namespace Mercy
         internal static Vector3 Eye(Player p)
         {
             Transform head = p.PlayerBones?.Head?.Original;
-            return head != null ? head.position : p.Position + Vector3.up * 1.5f;
+            return head != null ? head.position : UMath.Add(p.Position, UMath.Mul(UMath.Vector3Up, 1.5f));
         }
 
-        internal static Vector3 Chest(Player p) => p.Position + Vector3.up * 1.2f;
+        internal static Vector3 Chest(Player p) => UMath.Add(p.Position, UMath.Mul(UMath.Vector3Up, 1.2f));
 
         // 1.1.1: where his chest really is (prone, kneeling, crouched): the ribcage bone, else
         // Chest. The order menu aimed at Chest's fixed 1.2 m, empty air over a man lying down: a
@@ -52,8 +53,8 @@ namespace Mercy
         internal static bool Same(IPlayer a, Player b)
         {
             if (a == null || (object)b == null) return false;
-            if ((object)a == b) return true;
-            if (a is BotOwner bo) return (object)bo.GetPlayer == b;
+            if (Il2CppHelpers.Same(a, b)) return true;
+            if (a is BotOwner bo) return Il2CppHelpers.Same(bo.GetPlayer, b);
             return false;
         }
 
@@ -78,12 +79,12 @@ namespace Mercy
             if (fc.IsInReloadOperation() || (!captor.IsAI && captor.HandsController.IsInventoryOpen())) return false;
 
             Vector3 eye = Eye(captor);
-            Vector3 to = Chest(bot) - eye;
+            Vector3 to = UMath.Sub(Chest(bot), eye);
             if (Vector3.Angle(captor.LookDirection, to) > angle) return false;
             return LineClear(eye, Chest(bot));
         }
 
-        internal static bool CanSee(Player from, Vector3 point) => LineClear(Eye(from), point + Vector3.up * 1.2f);
+        internal static bool CanSee(Player from, Vector3 point) => LineClear(Eye(from), UMath.Add(point, UMath.Mul(UMath.Vector3Up, 1.2f)));
 
         // 0.21.0: would a round fired now along his look reach this man first? His body is a box
         // round the line (0.55 m either side plus a little spread per metre, feet to the top of his
@@ -103,7 +104,7 @@ namespace Mercy
         internal static bool OnLineOfFire(Player shooter, Player man, float maxRange, Vector3 eye, Vector3 look)
         {
             if (shooter == null || !Alive(man)) return false;
-            if (look.sqrMagnitude < 1e-4f) return false;
+            if (UMath.SqrMagnitude(look) < 1e-4f) return false;
             look.Normalize();
             if (!OnLine(eye, look, man, maxRange, out float along)) return false;
             Player goal = null;
@@ -116,16 +117,16 @@ namespace Mercy
         private static bool OnLine(Vector3 eye, Vector3 look, Player p, float maxRange, out float along)
         {
             Vector3 feet = p.Position;
-            along = Vector3.Dot(feet + Vector3.up - eye, look);
+            along = UMath.Dot(UMath.Sub(UMath.Add(feet, UMath.Vector3Up), eye), look);
             if (along <= 0.2f || along > maxRange) return false;
-            Vector3 closest = eye + look * along;
-            Vector3 off = feet - closest;
+            Vector3 closest = UMath.Add(eye, UMath.Mul(look, along));
+            Vector3 off = UMath.Sub(feet, closest);
             float up = -off.y;                       // height of the line above his feet
             if (up < -0.1f || up > 1.95f) return false;
             off.y = 0f;
             // 0.28.4: 0.8 m + 1.5 cm/m (was 0.55 + 1 cm/m). The 0.28.3 raid: a captor fighting past
             // his prisoner put a round 0.9 m from him, then hit him; bots' scatter is wider than that.
-            return off.magnitude <= 0.8f + 0.015f * along;
+            return UMath.Magnitude(off) <= 0.8f + 0.015f * along;
         }
 
         // Within this a clear line is enough to know where someone is (sight, hearing, peripheral).
@@ -151,7 +152,7 @@ namespace Mercy
             Player p = o?.GetPlayer;
             if (p == null || !Alive(prisoner)) return false;
             if (!LineClear(Eye(p), Chest(prisoner))) return false;
-            if ((p.Position - prisoner.Position).sqrMagnitude <= 36f) return true;
+            if (UMath.SqrMagnitude((UMath.Sub(p.Position, prisoner.Position))) <= 36f) return true;
             // Either key: bot enemies are usually registered as their BotOwner (InfoAbout). With
             // the Player key only (0.9.0-0.13.1) a bot never recognised another bot's surrender
             // beyond 6 m: the offer stayed pending, with nobody holding fire.
@@ -167,7 +168,7 @@ namespace Mercy
         // after a partial/sensed sighting it is still Vector3.zero, the map origin (0.29.0 Labs log:
         // "believes him 444-458 m from where he is"). Unset positions are skipped (no map has play
         // space within 1 m of the origin that this could misjudge).
-        internal static bool PositionSet(Vector3 p) => p.sqrMagnitude > 1f;
+        internal static bool PositionSet(Vector3 p) => UMath.SqrMagnitude(p) > 1f;
 
         internal static Vector3 KnownPosition(BotOwner o, Player other, out bool exact)
         {
@@ -195,12 +196,12 @@ namespace Mercy
         internal static bool RetreatPoint(Player bot, Vector3 threat, float distance, bool hiddenOnly, out Vector3 point, bool anyOnly = false, int maxSolves = int.MaxValue)
         {
             point = bot.Position;
-            Vector3 away = bot.Position - threat;
+            Vector3 away = UMath.Sub(bot.Position, threat);
             away.y = 0f;
-            if (away.sqrMagnitude < 0.01f) away = -bot.Transform.forward;
+            if (UMath.SqrMagnitude(away) < 0.01f) away = UMath.Neg(bot.Transform.forward);
             away.Normalize();
 
-            Vector3 threatEye = threat + Vector3.up * 1.5f;
+            Vector3 threatEye = UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f));
             float bestScore = float.MinValue;
             bool found = false;
             int tries = Settings.PathCandidates.Value;
@@ -210,12 +211,12 @@ namespace Mercy
             {
                 float angle = Dice.Range(-75f, 75f);
                 float dist = distance * Dice.Range(0.6f, 1.3f);
-                Vector3 candidate = bot.Position + Quaternion.Euler(0f, angle, 0f) * away * dist;
+                Vector3 candidate = UMath.Add(bot.Position, UMath.Mul(Quaternion.Euler(0f, angle, 0f) * away, dist));
                 if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 6f, NavMesh.AllAreas)) continue;
 
-                bool hidden = !LineClear(threatEye, hit.position + Vector3.up * 1.2f);
+                bool hidden = !LineClear(threatEye, UMath.Add(hit.position, UMath.Mul(UMath.Vector3Up, 1.2f)));
                 if (hiddenOnly && !hidden) continue;
-                float score = (hidden ? 100f : 0f) + Vector3.Distance(hit.position, threat) - Mathf.Abs(angle) * 0.1f;
+                float score = (hidden ? 100f : 0f) + UMath.Distance(hit.position, threat) - UMath.Abs(angle) * 0.1f;
                 if (score <= bestScore) continue;
                 if (solves >= maxSolves) break;
                 solves++;
@@ -254,32 +255,31 @@ namespace Mercy
             leg = false;
             why = null;
             Vector3 me = bot.Position;
-            Vector3 away = (me - threat); away.y = 0f;
-            Vector3 fromHeld = (me - heldAt); fromHeld.y = 0f;
-            if (away.sqrMagnitude < 0.01f) away = -bot.Transform.forward;
-            Vector3 dir = away.normalized + (fromHeld.sqrMagnitude > 1f ? fromHeld.normalized * 0.5f : Vector3.zero);
+            Vector3 away = (UMath.Sub(me, threat)); away.y = 0f;
+            Vector3 fromHeld = (UMath.Sub(me, heldAt)); fromHeld.y = 0f;
+            if (UMath.SqrMagnitude(away) < 0.01f) away = UMath.Neg(bot.Transform.forward);
+            Vector3 dir = UMath.Add(UMath.Normalized(away), (UMath.SqrMagnitude(fromHeld) > 1f ? UMath.Mul(UMath.Normalized(fromHeld), 0.5f) : UMath.Vector3Zero));
             threatVel.y = 0f;
-            bool walking = threatVel.sqrMagnitude > 0.5f * 0.5f;
+            bool walking = UMath.SqrMagnitude(threatVel) > 0.5f * 0.5f;
             Vector3 ahead = threat;
             if (walking)
             {
-                Vector3 step = threatVel * Settings.HeadingLookAhead.Value;
-                if (step.magnitude > 20f) step = step.normalized * 20f;
-                ahead = threat + step;
+                Vector3 step = UMath.Mul(threatVel, Settings.HeadingLookAhead.Value);
+                if (UMath.Magnitude(step) > 20f) step = UMath.Mul(UMath.Normalized(step), 20f);
+                ahead = UMath.Add(threat, step);
                 // Walking: the search leans away from where he WILL be (weight 1) over where he is
                 // (0.5): with the captor walking through the man's spot, "away from him" points down
                 // his path (escsim: 100% of escapes then came within 6 m of him again).
-                Vector3 fromAhead = me - ahead; fromAhead.y = 0f;
-                dir = away.normalized * 0.5f + (fromHeld.sqrMagnitude > 1f ? fromHeld.normalized * 0.5f : Vector3.zero) +
-                      (fromAhead.sqrMagnitude > 1f ? fromAhead.normalized : Vector3.zero);
+                Vector3 fromAhead = UMath.Sub(me, ahead); fromAhead.y = 0f;
+                dir = UMath.Add(UMath.Add(UMath.Mul(UMath.Normalized(away), 0.5f), (UMath.SqrMagnitude(fromHeld) > 1f ? UMath.Mul(UMath.Normalized(fromHeld), 0.5f) : UMath.Vector3Zero)), (UMath.SqrMagnitude(fromAhead) > 1f ? UMath.Normalized(fromAhead) : UMath.Vector3Zero));
             }
             dir.y = 0f;
-            if (dir.sqrMagnitude < 0.01f) dir = away;
+            if (UMath.SqrMagnitude(dir) < 0.01f) dir = away;
             dir.Normalize();
-            Vector3 threatEye = threat + Vector3.up * 1.5f;
+            Vector3 threatEye = UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f));
             float here = Flat(me, heldAt);
             bool nearHim = Flat(me, threat) < 25f;
-            int tries = Mathf.RoundToInt(Settings.PathCandidates.Value * 1.5f);
+            int tries = UMath.RoundToInt(Settings.PathCandidates.Value * 1.5f);
             float best = float.MinValue, bestLeg = float.MinValue;
             Vector3 legPoint = me;
             int noMesh = 0, noPath = 0, pastThreat = 0, crossesHim = 0, sameWay = 0, hiddenN = 0, pruned = 0;
@@ -295,19 +295,19 @@ namespace Mercy
             {
                 float angle = Dice.Range(-80f, 80f);
                 bool far = i % 3 != 2;   // two of three aim out of the area, one tries a nearer leg
-                float dist = far ? Mathf.Max(radius - here, 0f) + Dice.Range(6f, 25f) : Dice.Range(8f, Mathf.Max(10f, radius * 0.6f));
-                Vector3 candidate = me + Quaternion.Euler(0f, angle, 0f) * dir * dist;
+                float dist = far ? UMath.Max(radius - here, 0f) + Dice.Range(6f, 25f) : Dice.Range(8f, UMath.Max(10f, radius * 0.6f));
+                Vector3 candidate = UMath.Add(me, UMath.Mul(Quaternion.Euler(0f, angle, 0f) * dir, dist));
                 if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 6f, NavMesh.AllAreas)) { noMesh++; continue; }
                 Vector3 c = hit.position;
-                bool hidden = !LineClear(threatEye, c + Vector3.up * 1.2f);
+                bool hidden = !LineClear(threatEye, UMath.Add(c, UMath.Mul(UMath.Vector3Up, 1.2f)));
                 float sep = Flat(c, heldAt);
-                float fromThreat = walking ? Mathf.Min(Flat(c, threat), Flat(c, ahead)) : Flat(c, threat);
+                float fromThreat = walking ? UMath.Min(Flat(c, threat), Flat(c, ahead)) : Flat(c, threat);
                 float cheap = (hidden ? 30f : 0f) + sep + 0.5f * fromThreat;
                 bool way = false;
                 if (walking && nearHim)
                 {
-                    Vector3 go = c - me; go.y = 0f;
-                    if (go.sqrMagnitude > 1f && Vector3.Angle(go, threatVel) < 35f) { cheap -= 25f; way = true; }
+                    Vector3 go = UMath.Sub(c, me); go.y = 0f;
+                    if (UMath.SqrMagnitude(go) > 1f && Vector3.Angle(go, threatVel) < 35f) { cheap -= 25f; way = true; }
                 }
                 bool isLeg = sep < radius;
                 if (isLeg && sep < here + 8f) continue;   // neither out of the area nor a useful leg (as before: never chosen)
@@ -331,7 +331,7 @@ namespace Mercy
                 if (PassesNear(corners, threat, 8f)) { pastThreat++; continue; }
                 if (walking && PassesNearSegment(corners, threat, ahead, 6f)) { crossesHim++; continue; }
                 float len = 0f;
-                for (int k = 1; k < corners.Length; k++) len += Vector3.Distance(corners[k - 1], corners[k]);
+                for (int k = 1; k < corners.Length; k++) len += UMath.Distance(corners[k - 1], corners[k]);
                 if (f.Hidden) hiddenN++;
                 if (f.SameWay) sameWay++;
                 float score = f.Cheap - 0.35f * len;
@@ -346,7 +346,7 @@ namespace Mercy
                 }
             }
             string stats = $"{tries} spots tried: {noMesh} off the NavMesh, {pruned} could not beat the best, {noPath} no complete path, {pastThreat} past the threat" +
-                           (walking ? $", {crossesHim} across his path, {sameWay} his way (penalised); he walks {threatVel.magnitude:0.0} m/s" : "") +
+                           (walking ? $", {crossesHim} across his path, {sameWay} his way (penalised); he walks {UMath.Magnitude(threatVel):0.0} m/s" : "") +
                            $", {hiddenN} hidden from him";
             if (best > float.MinValue) { why = stats; return true; }
             if (bestLeg > float.MinValue) { point = legPoint; leg = true; why = stats; return true; }
@@ -368,14 +368,14 @@ namespace Mercy
         {
             p.y = 0f;
             Vector3 s0 = corners[0]; s0.y = 0f;
-            float limit = Mathf.Min(r, (s0 - p).magnitude - 0.5f);
+            float limit = UMath.Min(r, UMath.Magnitude((UMath.Sub(s0, p))) - 0.5f);
             if (limit <= 0f) return false;
             for (int i = 1; i < corners.Length; i++)
             {
                 Vector3 a = corners[i - 1], b = corners[i]; a.y = 0f; b.y = 0f;
-                Vector3 ab = b - a;
-                float t = ab.sqrMagnitude < 1e-4f ? 0f : Mathf.Clamp01(Vector3.Dot(p - a, ab) / ab.sqrMagnitude);
-                if ((a + ab * t - p).sqrMagnitude < limit * limit) return true;
+                Vector3 ab = UMath.Sub(b, a);
+                float t = UMath.SqrMagnitude(ab) < 1e-4f ? 0f : UMath.Clamp01(UMath.Dot(UMath.Sub(p, a), ab) / UMath.SqrMagnitude(ab));
+                if (UMath.SqrMagnitude((UMath.Sub(UMath.Add(a, UMath.Mul(ab, t)), p))) < limit * limit) return true;
             }
             return false;
         }
@@ -385,13 +385,13 @@ namespace Mercy
         private static bool PassesNearSegment(Vector3[] corners, Vector3 p0, Vector3 p1, float r)
         {
             float len = Flat(p0, p1);
-            int n = Mathf.Clamp(Mathf.CeilToInt(len), 1, 20);
+            int n = UMath.Clamp(UMath.CeilToInt(len), 1, 20);
             for (int i = 1; i <= n; i++)
-                if (PassesNear(corners, Vector3.Lerp(p0, p1, i / (float)n), r)) return true;
+                if (PassesNear(corners, UMath.Lerp(p0, p1, i / (float)n), r)) return true;
             return false;
         }
 
-        internal static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
+        internal static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return UMath.Distance(a, b); }
 
         // A captor's cover: a NavMesh spot within `radius`, hidden from where the fire came from
         // (no clear line from that eye height to his chest height there), with a complete path,
@@ -401,11 +401,11 @@ namespace Mercy
         {
             point = bot.Position;
             keepsSight = false;
-            Vector3 away = bot.Position - threat;
+            Vector3 away = UMath.Sub(bot.Position, threat);
             away.y = 0f;
-            if (away.sqrMagnitude < 0.01f) away = -bot.Transform.forward;
+            if (UMath.SqrMagnitude(away) < 0.01f) away = UMath.Neg(bot.Transform.forward);
             away.Normalize();
-            Vector3 threatEye = threat + Vector3.up * 1.5f;
+            Vector3 threatEye = UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f));
             float best = float.MinValue;
             bool found = false;
             int tries = Settings.PathCandidates.Value;
@@ -413,11 +413,11 @@ namespace Mercy
             {
                 float angle = Dice.Range(-110f, 110f);
                 float dist = radius * Dice.Range(0.3f, 1f);
-                Vector3 candidate = bot.Position + Quaternion.Euler(0f, angle, 0f) * away * dist;
+                Vector3 candidate = UMath.Add(bot.Position, UMath.Mul(Quaternion.Euler(0f, angle, 0f) * away, dist));
                 if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3f, NavMesh.AllAreas)) continue;
-                if (LineClear(threatEye, hit.position + Vector3.up * 1.2f)) continue;   // still exposed
-                bool sight = keepInSight != null && LineClear(hit.position + Vector3.up * 1.6f, Chest(keepInSight));
-                float score = (sight ? 50f : 0f) - 2f * Vector3.Distance(hit.position, bot.Position);
+                if (LineClear(threatEye, UMath.Add(hit.position, UMath.Mul(UMath.Vector3Up, 1.2f)))) continue;   // still exposed
+                bool sight = keepInSight != null && LineClear(UMath.Add(hit.position, UMath.Mul(UMath.Vector3Up, 1.6f)), Chest(keepInSight));
+                float score = (sight ? 50f : 0f) - 2f * UMath.Distance(hit.position, bot.Position);
                 if (score <= best) continue;
                 if (!Reachable(bot.Position, hit.position)) continue;
                 best = score;
@@ -475,18 +475,18 @@ namespace Mercy
         // opened is allowed: the game's door opener opens it on the way (SurrenderLogic.DoorBusy).
         // A locked door, or anything else, refuses the route: the caller picks another or hands
         // the bot to his own AI. A few raycasts per walked path (paths are re-made every few s).
-        private static readonly RaycastHit[] GeoHits = new RaycastHit[8];
+        private static readonly Il2CppStructArray<RaycastHit> GeoHits = new Il2CppStructArray<RaycastHit>(8);
         internal static bool CrossesGeometry(Vector3[] corners, out string what)
         {
             what = null;
             int mask = LayersMaskController.PlayerStaticCollisionsMask;
             for (int i = 1; i < corners.Length; i++)
             {
-                Vector3 a = corners[i - 1] + Vector3.up, b = corners[i] + Vector3.up;
-                Vector3 d = b - a;
-                float len = d.magnitude;
+                Vector3 a = UMath.Add(corners[i - 1], UMath.Vector3Up), b = UMath.Add(corners[i], UMath.Vector3Up);
+                Vector3 d = UMath.Sub(b, a);
+                float len = UMath.Magnitude(d);
                 if (len < 0.05f) continue;
-                int n = Physics.RaycastNonAlloc(a, d / len, GeoHits, len, mask, QueryTriggerInteraction.Ignore);
+                int n = Physics.RaycastNonAlloc(a, UMath.Div(d, len), GeoHits, len, mask, QueryTriggerInteraction.Ignore);
                 for (int k = 0; k < n; k++)
                 {
                     Collider c = GeoHits[k].collider;
@@ -524,11 +524,11 @@ namespace Mercy
         private static bool Snap(Vector3 p, float radius, float height, out Vector3 snapped)
         {
             snapped = p;
-            if (!NavMesh.SamplePosition(p, out NavMeshHit hit, Mathf.Max(radius, height), NavMesh.AllAreas)) return false;
-            Vector3 d = hit.position - p;
-            if (Mathf.Abs(d.y) > height) return false;
+            if (!NavMesh.SamplePosition(p, out NavMeshHit hit, UMath.Max(radius, height), NavMesh.AllAreas)) return false;
+            Vector3 d = UMath.Sub(hit.position, p);
+            if (UMath.Abs(d.y) > height) return false;
             d.y = 0f;
-            if (d.magnitude > radius) return false;
+            if (UMath.Magnitude(d) > radius) return false;
             snapped = hit.position;
             return true;
         }

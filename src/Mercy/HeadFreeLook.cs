@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using EFT;
 using HarmonyLib;
 
@@ -10,9 +12,11 @@ namespace Mercy
     // HeadRotation it feeds would still point elsewhere). While he holds his hands up, the target is
     // centred and the game's own UpdateHeadRotation brings the head back at its own speed; his
     // states aren't run. Everything else (released, rearmed, dead, asleep) runs untouched.
-    [HarmonyPatch(typeof(BotHeadData), nameof(BotHeadData.ManualUpdate))]
-    internal static class HeadFreeLookPatch
+    internal sealed class HeadFreeLookPatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(BotHeadData), nameof(BotHeadData.ManualUpdate));
+
+        [PatchPrefix]
         private static bool Prefix(BotHeadData __instance)
         {
             if (!SurrenderRegistry.Any || !Settings.Enabled.Value || !Settings.HeadMovement.Value) return true;

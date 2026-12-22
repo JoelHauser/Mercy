@@ -35,16 +35,16 @@ namespace Mercy
             if (sc.Seed > 0)
             {
                 var r = new System.Random(sc.Seed * 7919 + p.Index * 104729 + 17);
-                float lo = Mathf.Min(Settings.NerveMin.Value, Settings.NerveMax.Value), hi = Mathf.Max(Settings.NerveMin.Value, Settings.NerveMax.Value);
+                float lo = UMath.Min(Settings.NerveMin.Value, Settings.NerveMax.Value), hi = UMath.Max(Settings.NerveMin.Value, Settings.NerveMax.Value);
                 h.Nerve = lo + (float)r.NextDouble() * (hi - lo);
-                float rlo = Mathf.Min(Settings.ReactionMin.Value, Settings.ReactionMax.Value), rhi = Mathf.Max(Settings.ReactionMin.Value, Settings.ReactionMax.Value);
+                float rlo = UMath.Min(Settings.ReactionMin.Value, Settings.ReactionMax.Value), rhi = UMath.Max(Settings.ReactionMin.Value, Settings.ReactionMax.Value);
                 h.Reaction = rlo + (float)r.NextDouble() * (rhi - rlo);
                 h.Mercy = 0.75f + (float)r.NextDouble() * 0.5f;
                 parts.Add($"seeded nerve {h.Nerve:0.00}, reaction {h.Reaction:0.00} s, disposition x{h.Mercy:0.00}");
             }
             if (p.Nerve != null)
             {
-                h.Nerve = Mathf.Clamp01(p.Nerve.Value);
+                h.Nerve = UMath.Clamp01(p.Nerve.Value);
                 parts.Add($"nerve set to {h.Nerve:0.00}");
             }
             if (!string.IsNullOrEmpty(p.Personality))
@@ -94,7 +94,7 @@ namespace Mercy
         internal static float Hurt(ActiveHealthController hc, EBodyPart part, float damage)
         {
             var h = hc.GetBodyPartHealth(part);
-            float d = Mathf.Min(damage, Mathf.Max(0f, h.Current - 12f));
+            float d = UMath.Min(damage, UMath.Max(0f, h.Current - 12f));
             if (d <= 0f) return 0f;
             return hc.ApplyDamage(part, d, new DamageInfo { DamageType = EDamageType.Bullet, Damage = d });
         }
@@ -272,10 +272,10 @@ namespace Mercy
 
         internal static LootItem FindLoose(Item item)
         {
-            List<IKillable> loot = Singleton<GameWorld>.Instance?.LootList;
+            var loot = Singleton<GameWorld>.Instance?.LootList;
             if (loot == null || item == null) return null;
             for (int i = 0; i < loot.Count; i++)
-                if (loot[i] is LootItem li && li != null && li.Item == item) return li;
+                if (loot[i]?.TryCast<LootItem>() is LootItem li && li != null && li.Item == item) return li;
             return null;
         }
 
@@ -305,7 +305,7 @@ namespace Mercy
             foreach (Participant q in sc.People)
                 if (q.Player != null && root != null && root == q.Player.Equipment)
                     return $"{name}: carried by {q.Tag}{(q.Dead ? " (on his body, left)" : "")}";
-            List<Player> all = Singleton<GameWorld>.Instance?.AllAlivePlayersList;
+            var all = Singleton<GameWorld>.Instance?.AllAlivePlayersList;
             if (all != null && root != null)
                 foreach (Player pl in all)
                     if (pl != null && root == pl.Equipment)

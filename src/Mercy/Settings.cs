@@ -110,7 +110,7 @@ namespace Mercy
         private static void Move(ConfigEntry<float> e, float oldDefault, List<string> moved)
         {
             float now = (float)e.DefaultValue;
-            if (Mathf.Abs(e.Value - oldDefault) > 1e-4f || Mathf.Abs(now - oldDefault) < 1e-4f) return;
+            if (UMath.Abs(e.Value - oldDefault) > 1e-4f || UMath.Abs(now - oldDefault) < 1e-4f) return;
             e.Value = now;
             moved.Add($"{e.Definition.Key} {oldDefault:0.##} -> {now:0.##}");
         }
@@ -134,8 +134,8 @@ namespace Mercy
 
         internal static float RollNerve()
         {
-            float lo = Mathf.Min(NerveMin.Value, NerveMax.Value);
-            float hi = Mathf.Max(NerveMin.Value, NerveMax.Value);
+            float lo = UMath.Min(NerveMin.Value, NerveMax.Value);
+            float hi = UMath.Max(NerveMin.Value, NerveMax.Value);
             return Dice.Range(lo, hi);
         }
 
@@ -143,7 +143,7 @@ namespace Mercy
         internal static float EffectiveNerve(float rolled) => NerveOverride.Value ? NerveOverrideValue.Value : rolled;
 
         internal static float Between(Fixed<float> a, Fixed<float> b) =>
-            Dice.Range(Mathf.Min(a.Value, b.Value), Mathf.Max(a.Value, b.Value));
+            Dice.Range(UMath.Min(a.Value, b.Value), UMath.Max(a.Value, b.Value));
     }
 
     internal enum ComplianceChoice { Auto, DropsAll, KeepsOne, Refuses }

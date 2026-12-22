@@ -66,9 +66,9 @@ namespace Mercy
                 Log(s, $"turn around refused: {no.ToLowerInvariant()}");
                 return $"{s.Name} can't turn now ({no.ToLowerInvariant()})";
             }
-            Vector3 away = s.Bot.Position - by.Position; away.y = 0f;
-            if (away.sqrMagnitude < 0.09f) { away = by.LookDirection; away.y = 0f; }
-            if (away.sqrMagnitude < 1e-4f) { Log(s, "turn around refused: no direction (on top of him)"); return $"{s.Name} can't tell which way to turn"; }
+            Vector3 away = UMath.Sub(s.Bot.Position, by.Position); away.y = 0f;
+            if (UMath.SqrMagnitude(away) < 0.09f) { away = by.LookDirection; away.y = 0f; }
+            if (UMath.SqrMagnitude(away) < 1e-4f) { Log(s, "turn around refused: no direction (on top of him)"); return $"{s.Name} can't tell which way to turn"; }
             away.Normalize();
             if (!Room(s, away, out string why))
             {
@@ -81,7 +81,7 @@ namespace Mercy
             if (s.Order == Order.Follow || s.Order == Order.MoveThere) s.Order = Order.None;
             Gestures.Cancel(s, "turning round");
             Vector3 f = s.Bot.Transform.Original.forward; f.y = 0f;
-            float off = f.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(f, away, Vector3.up) : 0f;
+            float off = UMath.SqrMagnitude(f) > 1e-4f ? Vector3.SignedAngle(f, away, UMath.Vector3Up) : 0f;
             if (s.Kneel == KneelPhase.Down)
             {
                 // Up first (compliant rise; his hands stay where they are told), then the turn, then
@@ -90,13 +90,13 @@ namespace Mercy
                 s.Turning = false;
                 s.TurnedAway = false;
                 s.Order = Order.None;
-                Log(s, $"turn around from his knees: gets up, turns {Mathf.Abs(off):0} deg, kneels again with his back to {Restraint.Name(by)} (direction fixed now)");
+                Log(s, $"turn around from his knees: gets up, turns {UMath.Abs(off):0} deg, kneels again with his back to {Restraint.Name(by)} (direction fixed now)");
                 return $"{s.Name} gets up to turn round";
             }
             s.Turning = true;
             s.TurnedAway = false;
             s.TurnSince = Time.time;
-            Log(s, $"turns his back to {Restraint.Name(by)}: {Mathf.Abs(off):0} deg to the {(off >= 0f ? "right" : "left")} (direction fixed now, {Vector3.Distance(by.Position, s.Bot.Position):0.0} m away)");
+            Log(s, $"turns his back to {Restraint.Name(by)}: {UMath.Abs(off):0} deg to the {(off >= 0f ? "right" : "left")} (direction fixed now, {UMath.Distance(by.Position, s.Bot.Position):0.0} m away)");
             return $"{s.Name} turns around";
         }
 
@@ -104,7 +104,7 @@ namespace Mercy
         private static bool Room(SurrenderState s, Vector3 dir, out string why)
         {
             why = null;
-            Vector3 chest = Perception.Chest(s.Bot) + Vector3.up * 0.25f;
+            Vector3 chest = UMath.Add(Perception.Chest(s.Bot), UMath.Mul(UMath.Vector3Up, 0.25f));
             if (Physics.SphereCast(chest, 0.12f, dir, out RaycastHit hit, 0.32f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
             {
                 why = $"a wall {hit.distance + 0.12f:0.00} m in front once turned";
@@ -133,14 +133,14 @@ namespace Mercy
             Vector3 want; string what; float start = 3f;
             if (s.Turning || s.TurnedAway) { want = s.TurnDir; what = "turning his back"; }
             else if (Kneel.PreTurn(s, out Vector3 kd)) { want = kd; what = "turning to kneel"; }
-            else if (s.FaceSet && Settings.FaceCaptor.Value && s.Order != Order.Kneel) { want = s.FaceTarget - s.Bot.Position; what = "facing his captor"; start = 15f; }
+            else if (s.FaceSet && Settings.FaceCaptor.Value && s.Order != Order.Kneel) { want = UMath.Sub(s.FaceTarget, s.Bot.Position); what = "facing his captor"; start = 15f; }
             else { TurnDriver.Stop(s); return; }
 
             float off = TurnDriver.Drive(s, want, dt, what, start);
             if (!s.Turning) return;
             float now = Time.time;
-            if (Mathf.Abs(off) <= Settled || now - s.TurnSince > TurnLimit)
-                Finish(s, Mathf.Abs(off) <= Settled ? null : $"couldn't finish turning ({Mathf.Abs(off):0} deg off after {TurnLimit:0} s)");
+            if (UMath.Abs(off) <= Settled || now - s.TurnSince > TurnLimit)
+                Finish(s, UMath.Abs(off) <= Settled ? null : $"couldn't finish turning ({UMath.Abs(off):0} deg off after {TurnLimit:0} s)");
         }
 
         private static void Finish(SurrenderState s, string short_)
@@ -150,7 +150,7 @@ namespace Mercy
             if (short_ != null)
             {
                 Vector3 f = s.Bot.Transform.Original.forward; f.y = 0f;
-                if (f.sqrMagnitude > 1e-4f) s.TurnDir = f.normalized;   // he stays as he is
+                if (UMath.SqrMagnitude(f) > 1e-4f) s.TurnDir = UMath.Normalized(f);   // he stays as he is
             }
             Log(s, short_ != null
                 ? $"turn around: {short_}; stays facing as he is"
@@ -168,7 +168,7 @@ namespace Mercy
         private static float Off(SurrenderState s)
         {
             Vector3 f = s.Bot.Transform.Original.forward; f.y = 0f;
-            return f.sqrMagnitude < 1e-4f ? 0f : Vector3.SignedAngle(f, s.TurnDir, Vector3.up);
+            return UMath.SqrMagnitude(f) < 1e-4f ? 0f : Vector3.SignedAngle(f, s.TurnDir, UMath.Vector3Up);
         }
 
         // The layer, each update while he stands with his hands up: true when the facing is this

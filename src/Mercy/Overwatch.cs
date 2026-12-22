@@ -275,7 +275,7 @@ namespace Mercy
                 // Back only after a real lull (as a captor: QuietBeforeGuarding with no contact or
                 // fire); the give-up clock keeps running through short pauses in the fight.
                 if (g.QuietSince < 0f) g.QuietSince = now;
-                if (now - g.QuietSince >= Mathf.Max(2f, Settings.QuietBeforeGuarding.Value))
+                if (now - g.QuietSince >= UMath.Max(2f, Settings.QuietBeforeGuarding.Value))
                 {
                     g.Distracted = false;
                     g.QuietSince = -1f;
@@ -344,7 +344,7 @@ namespace Mercy
             int members = 0;
             for (int i = 0; i < grp.MembersCount; i++)
             {
-                BotOwner m = grp.Member(i);
+                BotOwner m = grp.BotAt(i);
                 if (m == null || m == cs.Owner) continue;
                 members++;
                 string no = Ineligible(m, cs, s, out float score, out string desc);
@@ -390,7 +390,7 @@ namespace Mercy
             if (CaptorLoot.TryJob(mp, out _)) return "busy with gear";
             if (!Restraint.TryGet(s.Bot, mp, out RestraintEntry e)) return "hasn't decided about him";
             if (!e.Holds) return "doesn't hold fire at him";
-            float d = Vector3.Distance(mp.Position, s.Bot.Position);
+            float d = UMath.Distance(mp.Position, s.Bot.Position);
             if (d > MaxRange) return $"too far ({d:0} m)";
             if (Restraint.OtherThreat(m, s.Bot, out string threat)) return $"in a fight ({threat})";
             if (m.Memory != null && m.Memory.IsUnderFire) return "under fire";
@@ -451,7 +451,7 @@ namespace Mercy
             if (g.Owner.BotsGroup != cs.Group) return "left the squad";
             if (Teammates.IsPlayerTeammate(g.Owner)) return "under the player's orders";
             if (!Restraint.TryGet(s.Bot, g.Bot, out RestraintEntry e) || !e.Holds) return "no longer holds fire at him";
-            if ((g.Bot.Position - s.Bot.Position).sqrMagnitude > MaxRange * MaxRange * 1.5f) return "too far from him";
+            if (UMath.SqrMagnitude((UMath.Sub(g.Bot.Position, s.Bot.Position))) > MaxRange * MaxRange * 1.5f) return "too far from him";
             if (Arsenal.OutOfAmmo(g.Owner)) return "out of ammo";
             return null;
         }
@@ -464,11 +464,11 @@ namespace Mercy
             if (g.Stage == GuardStage.Moving)
             {
                 string stop = null;
-                Vector3 to = g.Spot - me.Position; to.y = 0f;
-                if (to.magnitude <= 0.7f) stop = "in position";
-                else if ((s.Bot.Position - g.SpotFor).sqrMagnitude > 3f * 3f) stop = "the prisoner moved";
+                Vector3 to = UMath.Sub(g.Spot, me.Position); to.y = 0f;
+                if (UMath.Magnitude(to) <= 0.7f) stop = "in position";
+                else if (UMath.SqrMagnitude((UMath.Sub(s.Bot.Position, g.SpotFor))) > 3f * 3f) stop = "the prisoner moved";
                 else if (now - g.MoveSince > 15f) stop = "took too long";
-                else if ((me.Position - g.ProgressFrom).sqrMagnitude >= 0.25f) { g.ProgressFrom = me.Position; g.ProgressSince = now; }
+                else if (UMath.SqrMagnitude((UMath.Sub(me.Position, g.ProgressFrom))) >= 0.25f) { g.ProgressFrom = me.Position; g.ProgressSince = now; }
                 else if (now - g.ProgressSince > 2.5f) stop = "stuck";
                 if (stop == null) return;
                 g.Stage = GuardStage.Holding;
@@ -517,7 +517,7 @@ namespace Mercy
             g.ProgressFrom = me.Position;
             g.ProgressSince = now;
             g.ScanUntil = 0f;
-            if (LogOn) Log($"{g.Name}: {bad}; moves to cover {s.Name} from {Vector3.Distance(me.Position, spot):0.0} m away ({Describe(spot, cs, s)}, move {g.Moves}/{MaxMoves})");
+            if (LogOn) Log($"{g.Name}: {bad}; moves to cover {s.Name} from {UMath.Distance(me.Position, spot):0.0} m away ({Describe(spot, cs, s)}, move {g.Moves}/{MaxMoves})");
         }
 
         // Null when a guard standing at `feet` (eye at `eye`) covers well; else why not.
@@ -527,31 +527,31 @@ namespace Mercy
             float d = Perception.Flat(feet, pr);
             float want = Settings.GuardDistance.Value;
             if (d < 2.2f) return "too close to him";
-            if (d > Mathf.Max(15f, want * 2.5f)) return $"too far from him ({d:0} m)";
-            if (Mathf.Abs(feet.y - pr.y) > 2.5f) return "on another level";
+            if (d > UMath.Max(15f, want * 2.5f)) return $"too far from him ({d:0} m)";
+            if (UMath.Abs(feet.y - pr.y) > 2.5f) return "on another level";
             Vector3 chest = Perception.Chest(s.Bot);
             if (!Perception.LineClear(eye, chest)) return "his view of him is blocked";
             Player cap = cs.Bot;
             if (Perception.Flat(feet, cap.Position) < 1.8f) return "on top of his captor";
             if (Near(eye, chest, 8f, Perception.Chest(cap), 0.9f)) return $"{cs.Name} is in his line of fire";
-            if (Near(Perception.Eye(cap), chest, 10f, feet + Vector3.up * 1.2f, 1f)) return $"in {cs.Name}'s line of fire";
+            if (Near(Perception.Eye(cap), chest, 10f, UMath.Add(feet, UMath.Mul(UMath.Vector3Up, 1.2f)), 1f)) return $"in {cs.Name}'s line of fire";
             BotsGroup grp = cs.Group;
             if (grp != null)
             {
                 int n = 0;
                 for (int i = 0; i < grp.MembersCount && n < 4; i++)
                 {
-                    BotOwner m = grp.Member(i);
+                    BotOwner m = grp.BotAt(i);
                     Player mp = m?.GetPlayer;
                     if (mp == null || mp == self || mp == cap || m.IsDead || !Perception.Alive(mp)) continue;
-                    if ((mp.Position - pr).sqrMagnitude > 20f * 20f) continue;
+                    if (UMath.SqrMagnitude((UMath.Sub(mp.Position, pr))) > 20f * 20f) continue;
                     n++;
                     if (Near(eye, chest, 8f, Perception.Chest(mp), 0.7f)) return $"{Restraint.Name(mp)} is in his line of fire";
                 }
             }
             // Two men on one bearing watch one side: bunched up is not cover.
-            Vector3 gv = feet - pr, cv = cap.Position - pr; gv.y = 0f; cv.y = 0f;
-            if (Perception.Flat(feet, cap.Position) < 4f && gv.sqrMagnitude > 0.01f && cv.sqrMagnitude > 0.01f && Vector3.Angle(gv, cv) < 20f)
+            Vector3 gv = UMath.Sub(feet, pr), cv = UMath.Sub(cap.Position, pr); gv.y = 0f; cv.y = 0f;
+            if (Perception.Flat(feet, cap.Position) < 4f && UMath.SqrMagnitude(gv) > 0.01f && UMath.SqrMagnitude(cv) > 0.01f && Vector3.Angle(gv, cv) < 20f)
                 return $"bunched up with {cs.Name}";
             return null;
         }
@@ -559,21 +559,21 @@ namespace Mercy
         // Does the line from a through b (and `extend` m beyond b) pass within r of p (not at b)?
         private static bool Near(Vector3 a, Vector3 b, float extend, Vector3 p, float r)
         {
-            Vector3 ab = b - a;
-            float len = ab.magnitude;
+            Vector3 ab = UMath.Sub(b, a);
+            float len = UMath.Magnitude(ab);
             if (len < 0.01f) return false;
-            Vector3 dir = ab / len;
-            float t = Vector3.Dot(p - a, dir);
+            Vector3 dir = UMath.Div(ab, len);
+            float t = UMath.Dot(UMath.Sub(p, a), dir);
             if (t < 0.3f || t > len + extend) return false;
-            return (a + dir * t - p).sqrMagnitude < r * r;
+            return UMath.SqrMagnitude((UMath.Sub(UMath.Add(a, UMath.Mul(dir, t)), p))) < r * r;
         }
 
         private static string Describe(Vector3 at, CaptorState cs, SurrenderState s)
         {
             Vector3 pr = s.Bot.Position;
-            Vector3 c = cs.Bot.Position - pr; c.y = 0f;
-            Vector3 g = at - pr; g.y = 0f;
-            float ang = c.sqrMagnitude > 0.01f && g.sqrMagnitude > 0.01f ? Vector3.Angle(c, g) : 0f;
+            Vector3 c = UMath.Sub(cs.Bot.Position, pr); c.y = 0f;
+            Vector3 g = UMath.Sub(at, pr); g.y = 0f;
+            float ang = UMath.SqrMagnitude(c) > 0.01f && UMath.SqrMagnitude(g) > 0.01f ? Vector3.Angle(c, g) : 0f;
             return $"{Perception.Flat(at, pr):0.0} m from {s.Name}, {Perception.Flat(at, cs.Bot.Position):0.0} m from {cs.Name}, {ang:0} deg off his line";
         }
 
@@ -585,14 +585,14 @@ namespace Mercy
             best = g.Bot.Position;
             why = "no candidate";
             Vector3 pr = s.Bot.Position;
-            Vector3 toCap = cs.Bot.Position - pr; toCap.y = 0f;
-            if (toCap.sqrMagnitude < 0.01f) toCap = s.Bot.Transform.forward;
+            Vector3 toCap = UMath.Sub(cs.Bot.Position, pr); toCap.y = 0f;
+            if (UMath.SqrMagnitude(toCap) < 0.01f) toCap = s.Bot.Transform.forward;
             toCap.Normalize();
-            Vector3 toMe = g.Bot.Position - pr; toMe.y = 0f;
-            float side = Vector3.Cross(toCap, toMe).y >= 0f ? 1f : -1f;   // his own side of the line first
+            Vector3 toMe = UMath.Sub(g.Bot.Position, pr); toMe.y = 0f;
+            float side = UMath.Cross(toCap, toMe).y >= 0f ? 1f : -1f;   // his own side of the line first
             float want = Settings.GuardDistance.Value;
             bool alert = Time.time - g.AlertSeenAt < 10f;
-            Vector3 alertEye = g.AlertAt + Vector3.up * 1.5f;
+            Vector3 alertEye = UMath.Add(g.AlertAt, UMath.Mul(UMath.Vector3Up, 1.5f));
             float bestScore = float.MinValue, secondScore = float.MinValue;
             Vector3 second = best;
             int tried = 0, offMesh = 0, rejected = 0;
@@ -603,17 +603,17 @@ namespace Mercy
                     {
                         float ang = Angles[ai] * (sgn == 0 ? side : -side);
                         float r = want * Radii[ri];
-                        Vector3 c = pr + Quaternion.AngleAxis(ang, Vector3.up) * toCap * r;
+                        Vector3 c = UMath.Add(pr, UMath.Mul(Quaternion.AngleAxis(ang, UMath.Vector3Up) * toCap, r));
                         if (!NavMesh.SamplePosition(c, out NavMeshHit hit, 1f, NavMesh.AllAreas)) { offMesh++; continue; }
                         tried++;
                         Vector3 spot = hit.position;
-                        if (Mathf.Abs(spot.y - pr.y) > 1f) { rejected++; lastWhy = "another level"; continue; }
-                        string bad = Problem(spot, spot + Vector3.up * 1.55f, g.Bot, cs, s);
+                        if (UMath.Abs(spot.y - pr.y) > 1f) { rejected++; lastWhy = "another level"; continue; }
+                        string bad = Problem(spot, UMath.Add(spot, UMath.Mul(UMath.Vector3Up, 1.55f)), g.Bot, cs, s);
                         if (bad != null) { rejected++; lastWhy = bad; continue; }
-                        float score = 20f - 0.15f * Mathf.Abs(Angles[ai] - 80f) - 1.5f * Mathf.Abs(Perception.Flat(spot, pr) - want)
+                        float score = 20f - 0.15f * UMath.Abs(Angles[ai] - 80f) - 1.5f * UMath.Abs(Perception.Flat(spot, pr) - want)
                                       - 0.6f * Perception.Flat(spot, g.Bot.Position) + 5f * CoverAround(spot, pr)
                                       - (sgn == 0 ? 0f : 4f);
-                        if (alert && !Perception.LineClear(alertEye, spot + Vector3.up * 1.2f)) score += 8f;
+                        if (alert && !Perception.LineClear(alertEye, UMath.Add(spot, UMath.Mul(UMath.Vector3Up, 1.2f)))) score += 8f;
                         if (score > bestScore) { second = best; secondScore = bestScore; best = spot; bestScore = score; }
                         else if (score > secondScore) { second = spot; secondScore = score; }
                     }
@@ -632,22 +632,22 @@ namespace Mercy
         {
             if (!Perception.PathTo(from, to, out Vector3[] corners, out _)) return false;
             float len = Captors.PathLength(corners);
-            return len <= 30f && len <= 2.2f * Vector3.Distance(from, to) + 4f;
+            return len <= 30f && len <= 2.2f * UMath.Distance(from, to) + 4f;
         }
 
         // Solid geometry within 1.6 m beside or behind the spot at waist height (0-3): some
         // protection from whatever isn't the prisoner.
         private static int CoverAround(Vector3 spot, Vector3 prisoner)
         {
-            Vector3 f = prisoner - spot; f.y = 0f;
-            if (f.sqrMagnitude < 0.01f) return 0;
+            Vector3 f = UMath.Sub(prisoner, spot); f.y = 0f;
+            if (UMath.SqrMagnitude(f) < 0.01f) return 0;
             f.Normalize();
-            Vector3 o = spot + Vector3.up * 0.9f;
-            Vector3 right = Vector3.Cross(Vector3.up, f);
+            Vector3 o = UMath.Add(spot, UMath.Mul(UMath.Vector3Up, 0.9f));
+            Vector3 right = UMath.Cross(UMath.Vector3Up, f);
             int n = 0;
             if (Physics.Raycast(o, right, 1.6f, LayersMaskController.HighPolyWithTerrainMask)) n++;
-            if (Physics.Raycast(o, -right, 1.6f, LayersMaskController.HighPolyWithTerrainMask)) n++;
-            if (Physics.Raycast(o, -f, 1.6f, LayersMaskController.HighPolyWithTerrainMask)) n++;
+            if (Physics.Raycast(o, UMath.Neg(right), 1.6f, LayersMaskController.HighPolyWithTerrainMask)) n++;
+            if (Physics.Raycast(o, UMath.Neg(f), 1.6f, LayersMaskController.HighPolyWithTerrainMask)) n++;
             return n;
         }
 
@@ -656,7 +656,7 @@ namespace Mercy
         private static void UpdateScan(CoverGuard g, CaptorState cs, SurrenderState s, float now)
         {
             bool vulnerable = CaptorLoot.Fetching(cs.Bot) || cs.Approaching;
-            bool restless = s.Weight < 0.95f || s.Bot.Velocity.sqrMagnitude > 0.25f || g.NoticedAt >= 0f;
+            bool restless = s.Weight < 0.95f || UMath.SqrMagnitude(s.Bot.Velocity) > 0.25f || g.NoticedAt >= 0f;
             g.Tight = restless;
             if (now < g.ScanUntil)
             {
@@ -671,14 +671,14 @@ namespace Mercy
             if (!Settings.GuardScans.Value || g.Stage == GuardStage.Moving || now < g.NextScanAt) return;
             if (vulnerable || restless) { g.NextScanAt = now + 1f; return; }
             bool alert = now - g.AlertSeenAt < 8f;
-            if (alert) g.ScanPoint = g.AlertAt + Vector3.up * 1.4f;
+            if (alert) g.ScanPoint = UMath.Add(g.AlertAt, UMath.Mul(UMath.Vector3Up, 1.4f));
             else
             {
                 // Behind the captor: the side he can't watch.
-                Vector3 back = cs.Bot.Position - s.Bot.Position; back.y = 0f;
-                if (back.sqrMagnitude < 0.01f) back = -g.Bot.Transform.forward;
-                back = Quaternion.Euler(0f, Dice.Range(-50f, 50f), 0f) * back.normalized;
-                g.ScanPoint = cs.Bot.Position + back * 15f + Vector3.up * 1.5f;
+                Vector3 back = UMath.Sub(cs.Bot.Position, s.Bot.Position); back.y = 0f;
+                if (UMath.SqrMagnitude(back) < 0.01f) back = UMath.Neg(g.Bot.Transform.forward);
+                back = Quaternion.Euler(0f, Dice.Range(-50f, 50f), 0f) * UMath.Normalized(back);
+                g.ScanPoint = UMath.Add(UMath.Add(cs.Bot.Position, UMath.Mul(back, 15f)), UMath.Mul(UMath.Vector3Up, 1.5f));
             }
             g.ScanUntil = now + Dice.Range(0.9f, 1.6f);
             g.NextScanAt = g.ScanUntil + (alert ? Dice.Range(2.5f, 4f) : Dice.Range(5f, 10f));
@@ -735,7 +735,7 @@ namespace Mercy
             if (g.Owner.WeaponManager?.Selector?.IsChanging == true) return "switching weapons";
             if (me.IsSprintEnabled) return "running";
             Vector3 eye = Perception.Eye(me), chest = Perception.Chest(s.Bot);
-            float off = Vector3.Angle(me.LookDirection, chest - eye);
+            float off = Vector3.Angle(me.LookDirection, UMath.Sub(chest, eye));
             if (off > Settings.WatchAngle.Value) return $"looking {off:0} deg away";
             if (!Perception.LineClear(eye, chest)) return "view blocked";
             if (Near(eye, chest, 8f, Perception.Chest(cs.Bot), 0.9f)) return $"{cs.Name} is in his line of fire";
@@ -752,7 +752,7 @@ namespace Mercy
             if (obs.IsSprintEnabled) return "is running";
             if (obs.AIData?.BotOwner?.WeaponManager?.Selector?.IsChanging == true) return "is switching weapons";
             Vector3 eye = Perception.Eye(obs), chest = Perception.Chest(prisoner);
-            float off = Vector3.Angle(obs.LookDirection, chest - eye);
+            float off = Vector3.Angle(obs.LookDirection, UMath.Sub(chest, eye));
             if (Time.time - SurrenderRegistry.HistoryOf(obs).ShotAt < 1.5f && off > watchAngle * 0.5f) return "is shooting at someone else";
             if (off > watchAngle) return $"looks {off:0} deg away";
             if (!Perception.LineClear(eye, chest)) return "can't see him from there";
@@ -775,12 +775,12 @@ namespace Mercy
             if (!Arsenal.HandsEmpty(b) && !dropping) { armed = true; return "with a weapon in his hands"; }
             bool ordered = s.OrderedMove || s.KneelSpotMoving || s.Turning || (Kneel.Active(s) && !s.KneelUrgent);
             Vector3 v = b.Velocity; v.y = 0f;
-            if (!ordered && v.sqrMagnitude > 0.6f * 0.6f)
+            if (!ordered && UMath.SqrMagnitude(v) > 0.6f * 0.6f)
             {
                 if (s.DroppedWeapon != null && !s.GunGone)
                 {
-                    Vector3 to = s.DropPosition - b.Position; to.y = 0f;
-                    if (to.magnitude < 10f && to.magnitude > 0.3f && Vector3.Angle(v, to) < 35f) { armed = true; return "going for the gun on the ground"; }
+                    Vector3 to = UMath.Sub(s.DropPosition, b.Position); to.y = 0f;
+                    if (UMath.Magnitude(to) < 10f && UMath.Magnitude(to) > 0.3f && Vector3.Angle(v, to) < 35f) { armed = true; return "going for the gun on the ground"; }
                 }
                 return "moving off";
             }
@@ -798,7 +798,7 @@ namespace Mercy
             if (g.NoticedAt < 0f)
             {
                 Vector3 eye = Perception.Eye(g.Bot);
-                float off = Vector3.Angle(g.Bot.LookDirection, Perception.Chest(s.Bot) - eye);
+                float off = Vector3.Angle(g.Bot.LookDirection, UMath.Sub(Perception.Chest(s.Bot), eye));
                 bool sees = off <= 100f && Perception.Recognises(g.Owner, s.Bot);
                 if (!sees)
                 {
@@ -901,7 +901,7 @@ namespace Mercy
         private static void Summary(CoverGuard g, string why)
         {
             if (!LogOn) return;
-            float held = Mathf.Max(0.01f, Time.time - g.Since);
+            float held = UMath.Max(0.01f, Time.time - g.Since);
             Sb.Clear();
             foreach (KeyValuePair<string, int> kv in g.Losses)
             {

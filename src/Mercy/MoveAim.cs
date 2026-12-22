@@ -105,7 +105,7 @@ namespace Mercy
                 s.Phase != Phase.HandsUp || s.Custody != null) { Cancel($"{s.Name} isn't holding his hands up"); return; }
             if (s.Treating) { Cancel($"{s.Name} is treating his wounds"); return; }
             if (Time.time - _since > Limit) { Cancel("took too long"); return; }
-            if (Vector3.Distance(me.Position, s.Bot.Position) > Orders.MoveThereGiveRange) { Cancel($"too far from {s.Name}"); return; }
+            if (UMath.Distance(me.Position, s.Bot.Position) > Orders.MoveThereGiveRange) { Cancel($"too far from {s.Name}"); return; }
 
             if (Time.time >= _next) { _next = Time.time + Refresh; Aim(me, s); }
 
@@ -185,12 +185,12 @@ namespace Mercy
         {
             if ((_s == null && _allies == null) || Event.current.type != EventType.Repaint) return;
             Ensure();
-            float k = Mathf.Max(0.5f, Settings.MenuScale.Value) * Screen.height / 1080f;
+            float k = UMath.Max(0.5f, Settings.MenuScale.Value) * Screen.height / 1080f;
             string key = InputGuard.InteractLabel;
 
             _helpC.text = _allies != null ? $"Go here: aim where {Who} should go   {key} send   0 cancel"
                                           : $"Move there: aim where {Who} should go   {key} send   0 cancel";
-            _help.fontSize = Mathf.RoundToInt(15f * k);
+            _help.fontSize = UMath.RoundToInt(15f * k);
             Vector2 hs = _help.CalcSize(_helpC);
             Rect hr = new Rect((Screen.width - hs.x) * 0.5f, Screen.height * 0.72f, hs.x, hs.y);
             Shadowed(hr, _helpC, _help, Pale);
@@ -198,11 +198,11 @@ namespace Mercy
             if (!_hit) return;
             Camera cam = EFT.CameraControl.CameraManager.Instance?.Camera;
             if (cam == null) return;
-            Vector3 sp = cam.WorldToScreenPoint(_point + Vector3.up * 0.05f);
+            Vector3 sp = cam.WorldToScreenPoint(UMath.Add(_point, UMath.Mul(UMath.Vector3Up, 0.05f)));
             if (sp.z <= 0f) return;
             // The camera may render at a lower resolution than the screen (upscalers).
-            float x = sp.x * Screen.width / Mathf.Max(1f, cam.pixelWidth);
-            float y = Screen.height - sp.y * Screen.height / Mathf.Max(1f, cam.pixelHeight);
+            float x = sp.x * Screen.width / UMath.Max(1f, cam.pixelWidth);
+            float y = Screen.height - sp.y * Screen.height / UMath.Max(1f, cam.pixelHeight);
             float r = 7f * k;
             Color c = _valid ? Pale : Bad;
             Color old = GUI.color;
@@ -213,7 +213,7 @@ namespace Mercy
             GUI.color = old;
 
             _labelC.text = _valid ? $"{key}  {(_allies != null ? "Go here" : "Move here")}" : _why ?? "";
-            _label.fontSize = Mathf.RoundToInt(14f * k);
+            _label.fontSize = UMath.RoundToInt(14f * k);
             Vector2 ls = _label.CalcSize(_labelC);
             Shadowed(new Rect(x + r + 6f * k, y - ls.y * 0.5f, ls.x, ls.y), _labelC, _label, c);
         }
@@ -221,7 +221,7 @@ namespace Mercy
         private static void Shadowed(Rect r, GUIContent c, GUIStyle st, Color col)
         {
             st.normal.textColor = Shadow;
-            GUI.Label(new Rect(r.x + 1f, r.y + 1f, r.width, r.height), c, st);
+            GUI.Label(new Rect(UMath.X(r) + 1f, UMath.Y(r) + 1f, UMath.Width(r), UMath.Height(r)), c, st);
             st.normal.textColor = col;
             GUI.Label(r, c, st);
         }
@@ -241,8 +241,8 @@ namespace Mercy
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
                 {
-                    float d = Mathf.Sqrt((i - c) * (i - c) + (j - c) * (j - c));
-                    byte a = (byte)(255f * Mathf.Clamp01(rad - d + 0.5f));
+                    float d = UMath.Sqrt((i - c) * (i - c) + (j - c) * (j - c));
+                    byte a = (byte)(255f * UMath.Clamp01(rad - d + 0.5f));
                     px[j * n + i] = new Color32(255, 255, 255, a);
                 }
             _dot.SetPixels32(px);

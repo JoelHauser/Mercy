@@ -49,14 +49,14 @@ namespace Mercy
 
         internal bool Has(string key) => _v.ContainsKey(key);
         internal float F(string key) => _v.TryGetValue(key, out float f) ? f : 0f;
-        internal int I(string key) => Mathf.RoundToInt(F(key));
+        internal int I(string key) => UMath.RoundToInt(F(key));
 
         internal string S(string key)
         {
             ParamDef d = Def(key);
             if (d == null) return null;
             if (!d.IsChoice) return Text(d);
-            int i = Mathf.Clamp(I(key), 0, d.Options.Length - 1);
+            int i = UMath.Clamp(I(key), 0, d.Options.Length - 1);
             return d.Options[i];
         }
 
@@ -69,7 +69,7 @@ namespace Mercy
                 int n = d.Options.Length;
                 _v[d.Key] = ((I(d.Key) + dir) % n + n) % n;
             }
-            else _v[d.Key] = Mathf.Clamp(F(d.Key) + dir * d.StepSize, d.Min, d.Max);
+            else _v[d.Key] = UMath.Clamp(F(d.Key) + dir * d.StepSize, d.Min, d.Max);
         }
 
         internal string Text(ParamDef d) => d.IsChoice ? S(d.Key) : F(d.Key).ToString(d.StepSize < 1f ? "0.00" : "0");
@@ -503,7 +503,7 @@ namespace Mercy
                 PrisonerTo(sc, pr, cap, custody: true, "forced start");
                 float d = sc.Values.F("delay");
                 if (sc.Values.Is("when", "Before the opening"))
-                    sc.After(Mathf.Max(0f, d - 3f), "remove his dropped gun", () => ScenarioEvents.Run(sc, ScenarioEvent.RemoveGun, pr));
+                    sc.After(UMath.Max(0f, d - 3f), "remove his dropped gun", () => ScenarioEvents.Run(sc, ScenarioEvent.RemoveGun, pr));
                 else
                     sc.OnceWhen(() => { SurrenderState s = ScenarioOps.StateOf(pr); return s != null && s.TargetWeapon != null && (s.Phase == Phase.Recovering || s.Phase == Phase.PickingUp); },
                         180f, "remove the gun he's going for", () => ScenarioEvents.Run(sc, ScenarioEvent.RemoveGun, pr));
@@ -642,8 +642,8 @@ namespace Mercy
                 Player mate = FindPitFollower();
                 if (mate == null) return "no Pit Fireteam teammate";
                 Vector3 f = mate.LookDirection; f.y = 0f;
-                if (f.sqrMagnitude < 0.01f) f = mate.Transform.forward;
-                sc.Forward = f.normalized;
+                if (UMath.SqrMagnitude(f) < 0.01f) f = mate.Transform.forward;
+                sc.Forward = UMath.Normalized(f);
                 sc.Anchor = mate.Position;
                 var t = new Participant { Owner = sc, Index = sc.People.Count, Tag = "Teammate", Squad = "T", Existing = mate, Player = mate, Owner2 = mate.AIData?.BotOwner, Spawned = true, Role = mate.Profile.Info.Settings.Role, Side = mate.Side };
                 sc.People.Add(t);
@@ -1309,7 +1309,7 @@ namespace Mercy
                     return Captors.DebugSteps(cap.Player, "retreat test", OrderKind.Stay, sc.Values.Is("pose", "Kneeling") ? OrderKind.Kneel : OrderKind.Stay);
                 });
                 if (sc.Values.S("gun").StartsWith("Removed"))
-                    sc.After(Mathf.Max(1f, sc.Values.F("delay") - 2f), "his dropped gun is removed", () => ScenarioEvents.Run(sc, ScenarioEvent.RemoveGun, pr));
+                    sc.After(UMath.Max(1f, sc.Values.F("delay") - 2f), "his dropped gun is removed", () => ScenarioEvents.Run(sc, ScenarioEvent.RemoveGun, pr));
                 sc.After(sc.Values.F("delay"), "he leaves", () => ScenarioEvents.Run(sc, sc.Values.Is("how", "Let go") ? ScenarioEvent.CaptorLetsGo : ScenarioEvent.ForceRun, pr));
             };
             list.Add(p.Done());
@@ -1880,7 +1880,7 @@ namespace Mercy
 
         internal static Player FindPitFollower()
         {
-            List<Player> all = Comfort.Common.Singleton<GameWorld>.Instance?.AllAlivePlayersList;
+            var all = Comfort.Common.Singleton<GameWorld>.Instance?.AllAlivePlayersList;
             if (all == null) return null;
             foreach (Player pl in all)
                 if (pl != null && pl.IsAI && Teammates.IsPitFollower(pl.AIData?.BotOwner)) return pl;

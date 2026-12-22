@@ -84,7 +84,7 @@ namespace Mercy
 
         internal static Vector3 FlatVelocity(Player p)
         {
-            if (p == null) return Vector3.zero;
+            if (p == null) return UMath.Vector3Zero;
             Vector3 v = p.Velocity; v.y = 0f;
             return v;
         }
@@ -92,18 +92,18 @@ namespace Mercy
         // Where a man he sees will be in "Allow for where the captor is walking" seconds (<= 20 m).
         internal static Vector3 Ahead(Player c)
         {
-            Vector3 step = FlatVelocity(c) * Settings.HeadingLookAhead.Value;
-            if (step.magnitude > 20f) step = step.normalized * 20f;
-            return c.Position + step;
+            Vector3 step = UMath.Mul(FlatVelocity(c), Settings.HeadingLookAhead.Value);
+            if (UMath.Magnitude(step) > 20f) step = UMath.Mul(UMath.Normalized(step), 20f);
+            return UMath.Add(c.Position, step);
         }
 
         // He would leave the same way his ex-captor is walking (within 35 deg), the captor moving.
         internal static bool SameWay(Player me, Player c, Vector3 target)
         {
             Vector3 v = FlatVelocity(c);
-            if (v.sqrMagnitude < 0.5f * 0.5f) return false;
-            Vector3 go = target - me.Position; go.y = 0f;
-            return go.sqrMagnitude > 1f && Vector3.Angle(go, v) < 35f;
+            if (UMath.SqrMagnitude(v) < 0.5f * 0.5f) return false;
+            Vector3 go = UMath.Sub(target, me.Position); go.y = 0f;
+            return UMath.SqrMagnitude(go) > 1f && Vector3.Angle(go, v) < 35f;
         }
 
         // One line per refused recovery reason per flight.
@@ -127,8 +127,8 @@ namespace Mercy
             var e = new Entry
             {
                 Bot = p, Name = s.Name, Captor = s.Captor,
-                HeldAt = s.HeldSet ? s.HeldAt : (s.DropPosition != Vector3.zero ? s.DropPosition : p.Position),
-                ThreatAt = s.CaptorLastSeen != Vector3.zero ? s.CaptorLastSeen : (s.HeldSet ? s.HeldAt : p.Position),
+                HeldAt = s.HeldSet ? s.HeldAt : (UMath.Neq(s.DropPosition, UMath.Vector3Zero) ? s.DropPosition : p.Position),
+                ThreatAt = UMath.Neq(s.CaptorLastSeen, UMath.Vector3Zero) ? s.CaptorLastSeen : (s.HeldSet ? s.HeldAt : p.Position),
                 ThreatVel = s.CaptorLastVel,
                 Since = now, Until = now + secs, Next = now + 1f,
                 OwnGun = s.DroppedWeapon != null && !s.GunGone && Settings.RecoverOwnWeapon.Value ? s.DroppedWeapon : null,
@@ -189,7 +189,7 @@ namespace Mercy
             Player p = e.Bot;
             // What he perceives of his ex-captor (and only that).
             Player c = e.Captor;
-            e.SeesCaptor = Perception.Alive(c) && Perception.Sees(p, c, Vector3.Distance(p.Position, c.Position));
+            e.SeesCaptor = Perception.Alive(c) && Perception.Sees(p, c, UMath.Distance(p.Position, c.Position));
             if (e.SeesCaptor)
             {
                 e.ThreatAt = c.Position;
@@ -203,7 +203,7 @@ namespace Mercy
             bool captorAlive = Perception.Alive(c);
             bool atSpot = CaptorAtSpot(e);
             float d = !captorAlive ? float.MaxValue
-                    : atSpot ? Mathf.Min(Perception.Flat(p.Position, e.HeldAt), Perception.Flat(p.Position, e.ThreatAt))
+                    : atSpot ? UMath.Min(Perception.Flat(p.Position, e.HeldAt), Perception.Flat(p.Position, e.ThreatAt))
                     : Perception.Flat(p.Position, e.ThreatAt);
             for (int i = e.Dist.Length - 1; i > 0; i--) e.Dist[i] = e.Dist[i - 1];
             e.Dist[0] = d;
@@ -258,7 +258,7 @@ namespace Mercy
         private static float FetchRangeFor(Player p, BotHistory h)
         {
             float pers = SainAdapter.Multiplier(SurrenderRegistry.PersonalityOf(p, h));
-            return Mathf.Clamp(20f * (0.5f + h.Nerve) / Mathf.Max(0.3f, pers), 6f, 40f);
+            return UMath.Clamp(20f * (0.5f + h.Nerve) / UMath.Max(0.3f, pers), 6f, 40f);
         }
 
         // His ex-captor (alive, within 100 m) has a clear line to him or to the gun.
@@ -267,10 +267,10 @@ namespace Mercy
             Player c = e.Captor;
             if (!Perception.Alive(c)) return false;
             Vector3 eye = Perception.Eye(c);
-            bool nearMe = (c.Position - p.Position).sqrMagnitude < 100f * 100f;
-            bool nearGun = (c.Position - gunAt).sqrMagnitude < 100f * 100f;
+            bool nearMe = UMath.SqrMagnitude((UMath.Sub(c.Position, p.Position))) < 100f * 100f;
+            bool nearGun = UMath.SqrMagnitude((UMath.Sub(c.Position, gunAt))) < 100f * 100f;
             return (nearMe && Perception.LineClear(eye, Perception.Eye(p))) ||
-                   (nearGun && Perception.LineClear(eye, gunAt + Vector3.up * 0.3f));
+                   (nearGun && Perception.LineClear(eye, UMath.Add(gunAt, UMath.Mul(UMath.Vector3Up, 0.3f))));
         }
 
         private static void FetchNote(Entry e, string what)
@@ -301,7 +301,7 @@ namespace Mercy
             if (gun == null) return false;
             string name = gun.ShortName.Localized();
             float d = Perception.Flat(p.Position, at);
-            if (!Perception.LineClear(Perception.Eye(p), at + Vector3.up * 0.3f)) { FetchNote(e, $"a {name} {d:0} m away, out of his sight: not now"); return false; }
+            if (!Perception.LineClear(Perception.Eye(p), UMath.Add(at, UMath.Mul(UMath.Vector3Up, 0.3f)))) { FetchNote(e, $"a {name} {d:0} m away, out of his sight: not now"); return false; }
             if (CaptorWatches(e, p, at)) { FetchNote(e, $"a {name} {d:0} m away, but {Restraint.Name(e.Captor)} would see him: waits"); return false; }
             if (!Perception.PathTo(p.Position, at, out Vector3[] path, out string np))
             {
@@ -313,7 +313,7 @@ namespace Mercy
             // AKS-74U 6 m away (reach 8 m) whose route was 285 m round (the gun behind a wall), and the leg
             // ended stuck at a door. The way there may be longer than the line, not much longer than his reach.
             float walk = Captors.PathLength(path);
-            if (walk > Mathf.Max(e.FetchRange * 1.5f, 2f * d + 2f))
+            if (walk > UMath.Max(e.FetchRange * 1.5f, 2f * d + 2f))
             {
                 (e.FetchSkip ?? (e.FetchSkip = new List<Item>(2))).Add(gun);
                 FetchNote(e, $"a {name} {d:0} m away, but the way round is {walk:0} m (his reach {e.FetchRange:0} m): leaves it");
@@ -345,7 +345,7 @@ namespace Mercy
             if (e.FetchSkip != null && e.FetchSkip.Contains(gun)) { e.OwnGun = null; return OwnGunTry.None; }
             string name = gun.ShortName.Localized();
             if (!Arsenal.Locate(gun, e.OwnGunAt, 3f, out Vector3 at)) { e.OwnGun = null; FetchNote(e, $"his {name} isn't where he left it any more"); return OwnGunTry.None; }
-            float reach = Mathf.Max(30f, e.FetchRange);
+            float reach = UMath.Max(30f, e.FetchRange);
             float d = Perception.Flat(p.Position, at);
             if (d > reach) { FetchNote(e, $"his {name} is {d:0} m away (his reach {reach:0} m): not now"); return OwnGunTry.None; }
             if (e.SeesCaptor) { FetchNote(e, $"his {name} {d:0} m away, but he can see {Restraint.Name(e.Captor)}: waits"); return OwnGunTry.Waits; }
@@ -371,7 +371,7 @@ namespace Mercy
                 return OwnGunTry.None;
             }
             float walk = Captors.PathLength(path);
-            if (walk > Mathf.Max(reach * 1.5f, 2f * d + 2f))
+            if (walk > UMath.Max(reach * 1.5f, 2f * d + 2f))
             {
                 (e.FetchSkip ?? (e.FetchSkip = new List<Item>(2))).Add(gun);
                 e.OwnGun = null;
@@ -390,7 +390,7 @@ namespace Mercy
 
         internal static bool Fetching(Player p, out Item gun, out Vector3 at)
         {
-            gun = null; at = Vector3.zero;
+            gun = null; at = UMath.Vector3Zero;
             if (Entries.Count == 0 || p == null || !Entries.TryGetValue(p, out Entry e) || !e.Active || !e.Fetch) return false;
             gun = e.FetchGun; at = e.FetchAt;
             return true;
@@ -415,13 +415,13 @@ namespace Mercy
 
         internal static bool Target(Player p, out Vector3 heldAt, out Vector3 threat, out Vector3 vel, out string name)
         {
-            heldAt = threat = vel = Vector3.zero;
+            heldAt = threat = vel = UMath.Vector3Zero;
             name = null;
             if (p == null || !Entries.TryGetValue(p, out Entry e)) return false;
             // 0.28.3: the capture spot is only a place to avoid while his ex-captor is near it.
             heldAt = CaptorAtSpot(e) ? e.HeldAt : e.ThreatAt; threat = e.ThreatAt; name = e.Name;
             // His velocity only if seen this very second (Sample keeps ThreatVel from the last sight).
-            vel = Perception.Alive(e.Captor) && Perception.Sees(p, e.Captor, Vector3.Distance(p.Position, e.Captor.Position)) ? e.ThreatVel : Vector3.zero;
+            vel = Perception.Alive(e.Captor) && Perception.Sees(p, e.Captor, UMath.Distance(p.Position, e.Captor.Position)) ? e.ThreatVel : UMath.Vector3Zero;
             return true;
         }
 
@@ -540,7 +540,7 @@ namespace Mercy
             if (now - _since > 20f) { Escape.EndLeg(me, "20 s on the way"); return; }
             // 0.31.8: the stall clock waits while the door opener has him (see RunFetch); 20 s still bounds it.
             if (_moving && DoorBusy()) { _progressFrom = me.Position; _progressAt = now; BotOwner.Sprint(false); return; }
-            if ((me.Position - _progressFrom).sqrMagnitude > 1f) { _progressFrom = me.Position; _progressAt = now; }
+            if (UMath.SqrMagnitude((UMath.Sub(me.Position, _progressFrom))) > 1f) { _progressFrom = me.Position; _progressAt = now; }
             else if (now - _progressAt > 4f) { Escape.EndLeg(me, StuckWhy(me)); return; }
 
             // The header's rule: a brisk walk, a sprint only while he sees the threat within 30 m.
@@ -617,7 +617,7 @@ namespace Mercy
             // SurrenderLogic.MoveTo). Before, time at a door counted: the 0.31.7 raid ended a fetch "stuck ...
             // at a door" after 4 s. The leg's own time limit still bounds a door that never opens.
             if (_moving && DoorBusy()) { _progressFrom = me.Position; _progressAt = now; BotOwner.Sprint(false); return; }
-            if ((me.Position - _progressFrom).sqrMagnitude > 1f) { _progressFrom = me.Position; _progressAt = now; }
+            if (UMath.SqrMagnitude((UMath.Sub(me.Position, _progressFrom))) > 1f) { _progressFrom = me.Position; _progressAt = now; }
             else if (_moving && now - _progressAt > 4f) { Escape.FetchSkip(me, gun); Escape.EndLeg(me, StuckWhy(me)); return; }
             BotOwner.SetPose(1f);
             BotOwner.SetTargetMoveSpeed(1f);
@@ -668,7 +668,7 @@ namespace Mercy
             try { mover = BotOwner.Mover?.CurrentState.ToString() ?? "none"; } catch { }
             try { stamina = me.Physical?.Stamina != null ? $"{me.Physical.Stamina.NormalValue:0.00}" : "?"; } catch { }
             float speed = 0f;
-            try { Vector3 v = me.Velocity; v.y = 0f; speed = v.magnitude; } catch { }
+            try { Vector3 v = me.Velocity; v.y = 0f; speed = UMath.Magnitude(v); } catch { }
             string door = "?";
             try { door = BotOwner.DoorOpener != null && BotOwner.DoorOpener.Interacting ? "at a door" : "no door"; } catch { }
             return $"stuck: under 1 m in 4 s; mover {mover}, {speed:0.0} m/s, stamina {stamina}, {door}, {Perception.Flat(me.Position, _dest):0} m to go";

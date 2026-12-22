@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using System.Collections.Generic;
 using Comfort.Common;
 using DrakiaXYZ.BigBrain.Brains;
@@ -86,8 +87,8 @@ namespace Mercy
         private static readonly Dictionary<Player, AllyState> ByBot = new Dictionary<Player, AllyState>();
         internal static readonly List<AllyState> List = new List<AllyState>(8);
         private static readonly List<AllyState> Scratch = new List<AllyState>(8);
-        private static readonly Dictionary<Player, System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float>> FriendHooks =
-            new Dictionary<Player, System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float>>();
+        private static readonly Dictionary<Player, HitAction> FriendHooks =
+            new Dictionary<Player, HitAction>();
         private static readonly Dictionary<Player, float> AttackerNoted = new Dictionary<Player, float>();
         private static float _nextTick, _nextDefend;
 
@@ -156,13 +157,13 @@ namespace Mercy
             BotHistory h = SurrenderRegistry.HistoryOf(a.Bot);
             string pers = SurrenderRegistry.PersonalityOf(a.Bot, h) ?? "Normal";
             SainAdapter.Leanings(pers, out float fight, out _);
-            float persMul = Mathf.Pow(fight, 3f);   // Coward 0.6 -> 0.22, Chad 1.2 -> 1.7, Wreckless 1.5 -> 3.4
+            float persMul = UMath.Pow(fight, 3f);   // Coward 0.6 -> 0.22, Chad 1.2 -> 1.7, Wreckless 1.5 -> 3.4
             EPlayerSide side = a.Bot.Profile?.Info?.Side ?? EPlayerSide.Savage;
             WildSpawnType role = a.Owner?.Profile?.Info?.Settings?.Role ?? WildSpawnType.assault;
             bool raider = role == WildSpawnType.pmcBot || role == WildSpawnType.exUsec;
             float sideMul = side != EPlayerSide.Savage || raider ? 2f : 0.6f;
             make = $"base {b:0.00} x personality {pers} {persMul:0.00} x {(side != EPlayerSide.Savage ? "PMC" : raider ? "Raider" : "Scav")} {sideMul:0.0}";
-            return Mathf.Clamp(b * persMul * sideMul, 0f, 0.9f);
+            return UMath.Clamp(b * persMul * sideMul, 0f, 0.9f);
         }
 
         // Follow order: slot 0 nearest you on your trail, then single file, squads together.
@@ -191,7 +192,7 @@ namespace Mercy
                 try { Betrayal(a, now); } catch (System.Exception e) { MercyPlugin.Report("ally betrayal", e); }
                 UpdateHeading(a);
                 Vector3 fv = a.Friend.Velocity; fv.y = 0f;
-                if (fv.sqrMagnitude > 0.5f * 0.5f) a.YouMovedAt = now;
+                if (UMath.SqrMagnitude(fv) > 0.5f * 0.5f) a.YouMovedAt = now;
                 if (now - a.RepathWindow >= 10f)
                 {
                     if (a.Repaths > 12 && Settings.LogDecisions.Value)
@@ -217,12 +218,12 @@ namespace Mercy
         private static void UpdateHeading(AllyState a)
         {
             Vector3 v = a.Friend.Velocity; v.y = 0f;
-            if (a.Heading.sqrMagnitude < 0.01f)
+            if (UMath.SqrMagnitude(a.Heading) < 0.01f)
             {
                 Vector3 l = a.Friend.LookDirection; l.y = 0f;
-                a.Heading = l.sqrMagnitude > 0.01f ? l.normalized : Vector3.forward;
+                a.Heading = UMath.SqrMagnitude(l) > 0.01f ? UMath.Normalized(l) : UMath.Vector3Forward;
             }
-            if (v.sqrMagnitude > 0.8f * 0.8f) a.Heading = Vector3.Slerp(a.Heading, v.normalized, 0.35f).normalized;
+            if (UMath.SqrMagnitude(v) > 0.8f * 0.8f) a.Heading = UMath.Normalized(Vector3.Slerp(a.Heading, UMath.Normalized(v), 0.35f));
         }
 
         // ---- your trail ------------------------------------------------------------------------
@@ -239,8 +240,8 @@ namespace Mercy
             if (t.Count > 0)
             {
                 Vector3 last = t[t.Count - 1];
-                if ((p - last).sqrMagnitude < 0.6f * 0.6f) return;
-                if ((p - last).sqrMagnitude > 15f * 15f) t.Clear();   // a jump (transit, teleport): start over
+                if (UMath.SqrMagnitude((UMath.Sub(p, last))) < 0.6f * 0.6f) return;
+                if (UMath.SqrMagnitude((UMath.Sub(p, last))) > 15f * 15f) t.Clear();   // a jump (transit, teleport): start over
             }
             t.Add(p);
             if (t.Count > 90) t.RemoveRange(0, t.Count - 90);
@@ -255,8 +256,8 @@ namespace Mercy
             float left = back;
             for (int i = t.Count - 1; i >= 0; i--)
             {
-                float d = Vector3.Distance(prev, t[i]);
-                if (d >= left && d > 0.001f) { at = Vector3.Lerp(prev, t[i], left / d); return true; }
+                float d = UMath.Distance(prev, t[i]);
+                if (d >= left && d > 0.001f) { at = UMath.Lerp(prev, t[i], left / d); return true; }
                 left -= d;
                 prev = t[i];
             }
@@ -316,18 +317,18 @@ namespace Mercy
         private static void HookFriend(Player f)
         {
             if (f == null || FriendHooks.ContainsKey(f)) return;
-            System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float> h = (info, part, absorbed) =>
+            HitAction h = GameHook.Hit((info, part, absorbed) =>
             {
                 Player shooter = null;
                 try { shooter = Perception.PlayerOf(info.Player?.iPlayer); } catch { }
                 if (shooter != null && shooter != f && !Is(shooter)) MercyPlugin.Try("ally defend", () => Attacked(f, shooter, "hit you"));
-            };
-            try { f.BeingHitAction += h; FriendHooks[f] = h; } catch { }
+            });
+            try { f.add_BeingHitAction(h); FriendHooks[f] = h; } catch { }
         }
 
         private static void UnhookFriends()
         {
-            foreach (var kv in FriendHooks) { try { kv.Key.BeingHitAction -= kv.Value; } catch { } }
+            foreach (var kv in FriendHooks) { try { kv.Key.remove_BeingHitAction(kv.Value); } catch { } }
             FriendHooks.Clear();
         }
 
@@ -335,7 +336,7 @@ namespace Mercy
         private static void WatchShooters(float now)
         {
             GameWorld world = Singleton<GameWorld>.Instance;
-            List<Player> all = world?.AllAlivePlayersList;
+            var all = world?.AllAlivePlayersList;
             if (all == null) return;
             foreach (Player f in FriendHooks.Keys)
             {
@@ -345,7 +346,7 @@ namespace Mercy
                 {
                     Player b = all[i];
                     if (b == null || b == f || !b.IsAI || Is(b) || !Perception.Alive(b)) continue;
-                    if ((b.Position - f.Position).sqrMagnitude > r * r) continue;
+                    if (UMath.SqrMagnitude((UMath.Sub(b.Position, f.Position))) > r * r) continue;
                     BotOwner o = b.AIData?.BotOwner;
                     EnemyInfo g = o?.Memory?.GoalEnemy;
                     if (g == null || !Perception.Same(g.Person, f)) continue;
@@ -370,10 +371,10 @@ namespace Mercy
             {
                 AllyState a = List[i];
                 if (a.Friend != f || !Perception.Alive(a.Bot)) continue;
-                float dYou = Vector3.Distance(a.Bot.Position, f.Position), dHim = Vector3.Distance(a.Bot.Position, attacker.Position);
+                float dYou = UMath.Distance(a.Bot.Position, f.Position), dHim = UMath.Distance(a.Bot.Position, attacker.Position);
                 // His own perception: gunfire at you is heard within the radius; beyond it, only if he sees the man.
                 if (dYou > radius && !Perception.Sees(a.Bot, attacker, dHim)) continue;
-                try { a.Owner.BotsGroup?.AddEnemy(person, EBotEnemyCause.addPlayer); n++; } catch { }
+                try { a.Owner.BotsGroup?.BotGroupHostility?.UpdatePlayerHostilityCollection(person, new HostilityEvaluationResult(BotHostilityStatus.Enemy, "Mercy: attacks an ally's friend")); n++; } catch { }
             }
             if (fresh && n > 0) MercyPlugin.Log.LogInfo($"Ally: {Restraint.Name(attacker)} {how}: {n} ally(ies) fight him");
         }
@@ -393,8 +394,8 @@ namespace Mercy
             SainAdapter.Leanings(pers, out float lean, out _);
             // 2026-12-11 (Joel: "hits have always resulted in hostile"): the raid had 0-3 damage grazes
             // ending it at 0.25. A graze is now very likely let go; a real wound out of nowhere still isn't.
-            float chance = (fight ? 0.9f : 0.6f) * (damage < 10f ? 1.4f : damage < 25f ? 1f : damage < 50f ? 0.5f : 0.2f) * (again ? 0.35f : 1f) / Mathf.Max(0.5f, lean);
-            chance = Mathf.Clamp(chance, 0f, 0.95f);
+            float chance = (fight ? 0.9f : 0.6f) * (damage < 10f ? 1.4f : damage < 25f ? 1f : damage < 50f ? 0.5f : 0.2f) * (again ? 0.35f : 1f) / UMath.Max(0.5f, lean);
+            chance = UMath.Clamp(chance, 0f, 0.95f);
             bool forgive = Dice.Value < chance;
             MercyPlugin.Log.LogInfo($"Ally: {a.Name} hit by you ({damage:0} damage, {(fight ? "in a fight" : "no fight on")}, hit {a.Hits}{(again ? ", again" : "")}, {pers}): " +
                 $"forgive chance {chance:0.00}, roll -> {(forgive ? "lets it go" : "that's it")}");
@@ -410,13 +411,13 @@ namespace Mercy
             Player f = a.Friend, me = a.Bot;
             if (InFight(a)) return;
             if (!(Arsenal.GunInHands(me) || Arsenal.UsableGun(me) != null)) return;
-            float d = Vector3.Distance(me.Position, f.Position);
+            float d = UMath.Distance(me.Position, f.Position);
             if (d > 20f || !Perception.Sees(me, f, d)) return;
-            Vector3 toMe = me.Position - f.Position; toMe.y = 0f;
+            Vector3 toMe = UMath.Sub(me.Position, f.Position); toMe.y = 0f;
             Vector3 look = f.LookDirection; look.y = 0f;
             string moment = null;
             if (!f.IsAI && f.HandsController != null && f.HandsController.IsInventoryOpen()) moment = "you're in your inventory";
-            else if (look.sqrMagnitude > 0.01f && Vector3.Angle(look, toMe) > 110f) moment = "your back is to him";
+            else if (UMath.SqrMagnitude(look) > 0.01f && Vector3.Angle(look, toMe) > 110f) moment = "your back is to him";
             else if (Arsenal.HealthFraction(f) < 0.45f) moment = "you're badly hurt";
             if (moment == null) return;
             // Nobody of his own squad watching would stop him; another ally of yours who sees him might.
@@ -424,11 +425,11 @@ namespace Mercy
             {
                 AllyState o = List[i];
                 if (o == a || o.Front || o.Squad == a.Squad) continue;
-                if (Vector3.Distance(o.Bot.Position, me.Position) < 25f && Perception.Sees(o.Bot, me, 25f)) return;
+                if (UMath.Distance(o.Bot.Position, me.Position) < 25f && Perception.Sees(o.Bot, me, 25f)) return;
             }
             BotHistory h = SurrenderRegistry.HistoryOf(me);
             SainAdapter.Leanings(SurrenderRegistry.PersonalityOf(me, h) ?? "Normal", out float fight, out _);
-            float chance = Mathf.Clamp01(0.12f * fight);
+            float chance = UMath.Clamp01(0.12f * fight);
             float roll = Dice.Value;
             if (roll >= chance) { if (Settings.VerboseLogs.Value) MercyPlugin.Log.LogInfo($"Ally: {a.Name}: a moment ({moment}), waits (roll {roll:0.00} of {chance:0.00})"); return; }
             Betray(a, moment);
@@ -474,8 +475,8 @@ namespace Mercy
             {
                 AllyState a = List[i];
                 if (a.Friend != me || !Perception.Alive(a.Bot)) continue;
-                Vector3 to = Perception.Chest(a.Bot) - eye;
-                if (to.magnitude > range) continue;
+                Vector3 to = UMath.Sub(Perception.Chest(a.Bot), eye);
+                if (UMath.Magnitude(to) > range) continue;
                 float ang = Vector3.Angle(me.LookDirection, to);
                 if (ang >= bestAngle || !Perception.LineClear(eye, Perception.Chest(a.Bot))) continue;
                 bestAngle = ang; best = a;
@@ -487,7 +488,7 @@ namespace Mercy
         internal static bool Hears(AllyState a, Player me)
         {
             if (a == null || me == null || a.Friend != me || !Perception.Alive(a.Bot)) return false;
-            float d = Vector3.Distance(a.Bot.Position, me.Position);
+            float d = UMath.Distance(a.Bot.Position, me.Position);
             float r = Settings.AllyShoutRange.Value;
             if (d <= r * 0.5f) return true;
             return d <= r && Perception.LineClear(Perception.Eye(me), Perception.Eye(a.Bot));
@@ -523,7 +524,7 @@ namespace Mercy
                     for (int i = 0; i < List.Count; i++)
                     {
                         AllyState a = List[i];
-                        if (a.Friend != me || Vector3.Distance(a.Bot.Position, me.Position) > 150f) continue;
+                        if (a.Friend != me || UMath.Distance(a.Bot.Position, me.Position) > 150f) continue;
                         a.Order = AllyOrder.Follow; done++;
                     }
                     OrderMenu.Notify(done > 0 ? $"Regroup: {done} coming to you" : "Nobody close enough to regroup", done > 0 ? NoteKind.Success : NoteKind.Error);
@@ -542,7 +543,7 @@ namespace Mercy
                         a.Order = k == OrderKind.AllyFollow ? AllyOrder.Follow : k == OrderKind.AllyHold ? AllyOrder.Hold :
                                   k == OrderKind.AllyGoHere ? AllyOrder.GoHere : k == OrderKind.AllySplit ? AllyOrder.Split : AllyOrder.Point;
                         if (a.Order == AllyOrder.Hold) { a.Spot = a.Bot.Position; a.Facing = me.LookDirection; }
-                        if (a.Order == AllyOrder.GoHere) { a.Spot = SpreadAround(spot, a.Slot); a.Facing = spot - me.Position; }
+                        if (a.Order == AllyOrder.GoHere) { a.Spot = SpreadAround(spot, a.Slot); a.Facing = UMath.Sub(spot, me.Position); }
                     }
                     break;
             }
@@ -554,7 +555,7 @@ namespace Mercy
         {
             if (slot == 0) return c;
             float ang = slot * 2.4f;   // golden-angle-ish spread
-            Vector3 p = c + new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * (1.4f + 0.5f * slot);
+            Vector3 p = UMath.Add(c, UMath.Mul(new Vector3(UMath.Cos(ang), 0f, UMath.Sin(ang)), (1.4f + 0.5f * slot)));
             return NavMesh.SamplePosition(p, out NavMeshHit h, 2f, NavMesh.AllAreas) ? h.position : c;
         }
 
@@ -659,7 +660,7 @@ namespace Mercy
             if (aid != null && now >= a.NextHealCheck)
             {
                 a.NextHealCheck = now + 2f;
-                bool stopped = a.Order != AllyOrder.Follow || Vector3.Distance(me.Position, f.Position) < Settings.AllyFollowDistance.Value + 3f;
+                bool stopped = a.Order != AllyOrder.Follow || UMath.Distance(me.Position, f.Position) < Settings.AllyFollowDistance.Value + 3f;
                 if (stopped)
                 {
                     bool can = false;
@@ -840,7 +841,7 @@ namespace Mercy
 
         // ---- loot ------------------------------------------------------------------------------
 
-        private static readonly Collider[] Hits = new Collider[256];
+        private static readonly Il2CppReferenceArray<Collider> Hits = new Il2CppReferenceArray<Collider>(256);
         private static readonly int LootMask = LayerMask.GetMask("Interactive", "Loot", "Deadbody");
         private static readonly HashSet<InteractableObject> Seen = new HashSet<InteractableObject>();
 
@@ -848,19 +849,19 @@ namespace Mercy
         private static bool LootTime(AllyState a, Player me, Player f, float now)
         {
             if (a.Looted >= 12) return false;
-            if ((f.Position - a.FriendLastPos).sqrMagnitude > 1f) { a.FriendLastPos = f.Position; a.FriendStillSince = now; }
+            if (UMath.SqrMagnitude((UMath.Sub(f.Position, a.FriendLastPos))) > 1f) { a.FriendLastPos = f.Position; a.FriendStillSince = now; }
             switch (a.Order)
             {
                 case AllyOrder.Hold:
                 case AllyOrder.GoHere: return Perception.Flat(me.Position, a.Spot) < 3f;
-                case AllyOrder.Follow: return a.FriendStillSince > 0f && now - a.FriendStillSince > 5f && Vector3.Distance(me.Position, f.Position) < 15f;
+                case AllyOrder.Follow: return a.FriendStillSince > 0f && now - a.FriendStillSince > 5f && UMath.Distance(me.Position, f.Position) < 15f;
                 default: return false;
             }
         }
 
         private bool FindLoot(Player me, AllyState a, out Item best, out Vector3 bestAt, out string what)
         {
-            best = null; bestAt = Vector3.zero; what = null;
+            best = null; bestAt = UMath.Vector3Zero; what = null;
             if (!Perception.TakeHeavy()) return false;
             bool needGun = Arsenal.UsableGun(me) == null && !Arsenal.GunInHands(me);
             Vector3 c = a.Order == AllyOrder.Follow ? me.Position : a.Spot;
@@ -874,7 +875,7 @@ namespace Mercy
                     InteractableObject io = Arsenal.OwnerOfCollider(Hits[i]);
                     if (io == null || !Seen.Add(io)) continue;
                     Vector3 pos = io.transform.position;
-                    if ((pos - a.Friend.Position).sqrMagnitude < 2.5f * 2.5f) continue;   // what you are handling is yours
+                    if (UMath.SqrMagnitude((UMath.Sub(pos, a.Friend.Position))) < 2.5f * 2.5f) continue;   // what you are handling is yours
                     if (io is LootItem loot)
                         Consider(me, a, loot.Item, pos, needGun, floor, ref best, ref bestAt, ref bestScore);
                     else if (io is Corpse corpse && corpse.ItemOwner?.RootItem is CompoundItem root)
@@ -889,7 +890,7 @@ namespace Mercy
                     }
                 }
             }
-            finally { Seen.Clear(); System.Array.Clear(Hits, 0, n); }
+            finally { Seen.Clear(); Il2CppHelpers.Clear(Hits, n); }
             if (best == null) return false;
             what = $"a {best.ShortName.Localized()} {Perception.Flat(me.Position, bestAt):0} m away (worth {CaptorLoot.Value(best):0})";
             return true;
@@ -933,13 +934,13 @@ namespace Mercy
         //                re-decided every frame.
         private void Follow(Player me, AllyState a, Player f, float now)
         {
-            Vector3 fwd = a.Heading.sqrMagnitude > 0.01f ? a.Heading : Vector3.forward;
+            Vector3 fwd = UMath.SqrMagnitude(a.Heading) > 0.01f ? a.Heading : UMath.Vector3Forward;
             float near = Settings.AllyFollowDistance.Value;
-            float minGap = Mathf.Max(2.5f, near * 0.6f);
+            float minGap = UMath.Max(2.5f, near * 0.6f);
             float back = near + 1.5f * a.Slot;
             bool youMoving = now - a.YouMovedAt < 0.8f;
             Vector3 want = TrailOr(f, back, fwd);
-            float dYou = Vector3.Distance(me.Position, f.Position);
+            float dYou = UMath.Distance(me.Position, f.Position);
             float dWant = Perception.Flat(me.Position, want);
 
             // A step out of your way, under way.
@@ -950,15 +951,15 @@ namespace Mercy
             }
             if (dYou < 1.6f)
             {
-                Vector3 off = me.Position - f.Position; off.y = 0f;
+                Vector3 off = UMath.Sub(me.Position, f.Position); off.y = 0f;
                 if (youMoving)
                 {
                     // Across your way, on the side he's already on.
                     Vector3 side = new Vector3(fwd.z, 0f, -fwd.x);
-                    off = Vector3.Dot(off, side) >= 0f ? side : -side;
+                    off = UMath.Dot(off, side) >= 0f ? side : UMath.Neg(side);
                 }
-                if (off.sqrMagnitude < 0.01f) off = -fwd;
-                if (NavMesh.SamplePosition(f.Position + off.normalized * minGap, out NavMeshHit sh, 1.5f, NavMesh.AllAreas))
+                if (UMath.SqrMagnitude(off) < 0.01f) off = UMath.Neg(fwd);
+                if (NavMesh.SamplePosition(UMath.Add(f.Position, UMath.Mul(UMath.Normalized(off), minGap)), out NavMeshHit sh, 1.5f, NavMesh.AllAreas))
                 {
                     a.Settled = false;
                     a.RoomSpot = sh.position;
@@ -995,7 +996,7 @@ namespace Mercy
             a.Settled = false;
             // Close to his place: aim further up your trail and ease off, so he walks on with you.
             bool close = dWant < 2.5f;
-            Vector3 dest = close ? TrailOr(f, Mathf.Max(minGap, back - 3f), fwd) : want;
+            Vector3 dest = close ? TrailOr(f, UMath.Max(minGap, back - 3f), fwd) : want;
             Doing(a, a.Sprinting ? "runs to catch up" : "follows you");
             BotOwner.SetPose(f.PoseLevel < 0.7f && !a.Sprinting ? 0.6f : 1f);
             MoveTo(me, a, dest, a.Sprinting, now, 1.2f, close && !a.Sprinting ? 0.75f : 1f);
@@ -1013,12 +1014,12 @@ namespace Mercy
         {
             bool youMoving = now - a.YouMovedAt < 0.8f;
             Vector3 dir = a.Heading;
-            if (!youMoving) { Vector3 l = f.LookDirection; l.y = 0f; if (l.sqrMagnitude > 0.01f) dir = l.normalized; }
-            if (dir.sqrMagnitude < 0.01f) dir = Vector3.forward;
+            if (!youMoving) { Vector3 l = f.LookDirection; l.y = 0f; if (UMath.SqrMagnitude(l) > 0.01f) dir = UMath.Normalized(l); }
+            if (UMath.SqrMagnitude(dir) < 0.01f) dir = UMath.Vector3Forward;
             if (!_hasLead || now >= _nextLead)
             {
                 _nextLead = now + 1f;
-                if (PickLead(f, dir, a.Slot, out Vector3 p) && (!_hasLead || (p - _lead).sqrMagnitude > 3f * 3f || Vector3.Angle(dir, _leadDir) > 30f))
+                if (PickLead(f, dir, a.Slot, out Vector3 p) && (!_hasLead || UMath.SqrMagnitude((UMath.Sub(p, _lead))) > 3f * 3f || Vector3.Angle(dir, _leadDir) > 30f))
                 {
                     _lead = p; _leadDir = dir; _hasLead = true;
                 }
@@ -1041,17 +1042,17 @@ namespace Mercy
 
         private static bool PickLead(Player f, Vector3 dir, int slot, out Vector3 at)
         {
-            at = Vector3.zero;
+            at = UMath.Vector3Zero;
             Vector3 side = new Vector3(dir.z, 0f, -dir.x);
             float lateral = slot == 0 ? 0f : (slot % 2 == 1 ? 3f : -3f) * ((slot + 1) / 2);
             float[] tries = { 15f + 3f * slot, 10f + 2f * slot, 6f + slot };
             foreach (float dist in tries)
             {
-                Vector3 c = f.Position + dir * dist + side * lateral;
+                Vector3 c = UMath.Add(UMath.Add(f.Position, UMath.Mul(dir, dist)), UMath.Mul(side, lateral));
                 if (!NavMesh.SamplePosition(c, out NavMeshHit h, 4f, NavMesh.AllAreas)) continue;
                 if (!Perception.PathTo(f.Position, h.position, out Vector3[] corners, out _) || corners == null) continue;
                 float len = 0f;
-                for (int i = 1; i < corners.Length; i++) len += Vector3.Distance(corners[i - 1], corners[i]);
+                for (int i = 1; i < corners.Length; i++) len += UMath.Distance(corners[i - 1], corners[i]);
                 if (len > dist * 2f + 5f) continue;   // round a wall or another floor: not "ahead"
                 at = h.position;
                 return true;
@@ -1061,7 +1062,7 @@ namespace Mercy
 
         private static Vector3 TrailOr(Player f, float back, Vector3 fwd)
         {
-            Vector3 p = Allies.TrailPoint(f, back, out Vector3 t) ? t : f.Position - fwd * back;
+            Vector3 p = Allies.TrailPoint(f, back, out Vector3 t) ? t : UMath.Sub(f.Position, UMath.Mul(fwd, back));
             return NavMesh.SamplePosition(p, out NavMeshHit h, 1.5f, NavMesh.AllAreas) ? h.position : p;
         }
 
@@ -1073,7 +1074,7 @@ namespace Mercy
                 Doing(a, a.Order == AllyOrder.Hold ? "holds here" : "holds where you sent him");
                 BotOwner.SetPose(0.6f);
                 Vector3 look = a.Facing; look.y = 0f;
-                if (look.sqrMagnitude > 0.01f) BotOwner.Steering.LookToDirection(look.normalized);
+                if (UMath.SqrMagnitude(look) > 0.01f) BotOwner.Steering.LookToDirection(UMath.Normalized(look));
                 return;
             }
             Doing(a, a.Order == AllyOrder.Hold ? "goes back to his spot" : "moves where you sent him");
@@ -1086,7 +1087,7 @@ namespace Mercy
         private void MoveTo(Player me, AllyState a, Vector3 dest, bool sprint, float now, float repathBeyond = 2f, float speed = 1f)
         {
             bool first = !_moving || float.IsNaN(_dest.x);
-            bool moved = !first && (dest - _dest).sqrMagnitude > repathBeyond * repathBeyond;
+            bool moved = !first && UMath.SqrMagnitude((UMath.Sub(dest, _dest))) > repathBeyond * repathBeyond;
             bool stuck = !first && now - _progressAt > 4f;
             if (first || stuck || (moved && now >= _nextPath))
             {
@@ -1100,7 +1101,7 @@ namespace Mercy
                 BotOwner.Mover.GoToByWay(corners, 0.5f);
             }
             if (DoorBusy()) { _progressFrom = me.Position; _progressAt = now; BotOwner.Sprint(false); return; }
-            if ((me.Position - _progressFrom).sqrMagnitude > 1f) { _progressFrom = me.Position; _progressAt = now; }
+            if (UMath.SqrMagnitude((UMath.Sub(me.Position, _progressFrom))) > 1f) { _progressFrom = me.Position; _progressAt = now; }
             BotOwner.SetTargetMoveSpeed(speed);
             BotOwner.Steering.LookToMovingDirection();
             BotOwner.Sprint(sprint);

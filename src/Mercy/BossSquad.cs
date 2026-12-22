@@ -48,10 +48,10 @@ namespace Mercy
             Player self = owner.GetPlayer;
             BotsGroup g = owner.BotsGroup;
             if (g != null)
-                for (int i = 0; i < g.MembersCount; i++) Add(g.Member(i), self, h);
-            List<BotOwner> followers = owner.Boss?.Followers;
+                for (int i = 0; i < g.MembersCount; i++) Add(g.BotAt(i), self, h);
+            var followers = owner.Boss?.Followers;
             if (followers != null)
-                for (int i = 0; i < followers.Count; i++) Add(followers[i], self, h);
+                for (int i = 0; i < followers.Count; i++) Add(followers[i]?.TryCast<BotOwner>(), self, h);
         }
 
         private static void Add(BotOwner m, Player self, BotHistory h)
@@ -90,7 +90,7 @@ namespace Mercy
                 if (sb.Length > 0) sb.Append(", ");
                 if (p == null) { sb.Append("one no longer in the raid (despawned or left)"); continue; }
                 bool inGroup = boss.AIData?.BotOwner?.BotsGroup?.Contains(p.AIData?.BotOwner) == true;
-                sb.Append($"{Restraint.Name(p)} ({p.Profile?.Info?.Settings?.Role}, alive, {UnityEngine.Vector3.Distance(p.Position, boss.Position):0} m{(inGroup ? "" : ", left his group")}{(SurrenderRegistry.HoldsBot(p) ? ", a prisoner" : "")})");
+                sb.Append($"{Restraint.Name(p)} ({p.Profile?.Info?.Settings?.Role}, alive, {UMath.Distance(p.Position, boss.Position):0} m{(inGroup ? "" : ", left his group")}{(SurrenderRegistry.HoldsBot(p) ? ", a prisoner" : "")})");
             }
             return sb.ToString();
         }

@@ -37,8 +37,8 @@ namespace Mercy
 
         internal static bool Active;   // the patches read only this when no truce exists
         private static readonly List<Pair> Pairs = new List<Pair>(4);
-        private static readonly Dictionary<Player, System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float>> Hooks =
-            new Dictionary<Player, System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float>>();
+        private static readonly Dictionary<Player, HitAction> Hooks =
+            new Dictionary<Player, HitAction>();
         private static readonly List<Player> Gone = new List<Player>(4);
         private static float _nextTick, _logAt;
         internal static int Blocked;
@@ -99,7 +99,7 @@ namespace Mercy
             {
                 for (int i = 0; i < g.MembersCount; i++)
                 {
-                    BotOwner m = g.Member(i);
+                    BotOwner m = g.BotAt(i);
                     Player mp = m?.GetPlayer;
                     if (mp == null || mp == ignorer || m.IsDead || !Perception.Alive(mp)) continue;
                     if (!Restraint.TryGet(man, mp, out RestraintEntry e) || !e.Holds || e.Final) continue;
@@ -145,7 +145,7 @@ namespace Mercy
                 if (g != null)
                     for (int i = 0; i < g.MembersCount; i++)
                     {
-                        BotOwner m = g.Member(i);
+                        BotOwner m = g.BotAt(i);
                         Player mp = m?.GetPlayer;
                         if (mp != null && !squad.Contains(mp) && !m.IsDead && Perception.Alive(mp)) squad.Add(mp);
                     }
@@ -233,7 +233,7 @@ namespace Mercy
             for (int i = 0; i < Pairs.Count; i++)
                 if (Pairs[i].Holder == holder && Pairs[i].Other == other)
                 {
-                    Pairs[i].Until = Mathf.Max(Pairs[i].Until, now + secs);
+                    Pairs[i].Until = UMath.Max(Pairs[i].Until, now + secs);
                     if (friend > 0) Pairs[i].Friend = friend;
                     return;
                 }
@@ -253,19 +253,19 @@ namespace Mercy
         private static void Hook(Player p)
         {
             if ((object)p == null || Hooks.ContainsKey(p)) return;
-            System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float> h = (info, part, absorbed) =>
+            HitAction h = GameHook.Hit((info, part, absorbed) =>
             {
                 Player shooter = null;
                 try { shooter = Perception.PlayerOf(info.Player?.iPlayer); } catch { }
                 if (shooter != null && shooter != p) Attacked(p, shooter, info.Damage);
-            };
-            try { p.BeingHitAction += h; Hooks[p] = h; } catch { }
+            });
+            try { p.add_BeingHitAction(h); Hooks[p] = h; } catch { }
         }
 
         private static void Unhook(Player p)
         {
             if ((object)p == null || !Hooks.TryGetValue(p, out var h)) return;
-            try { p.BeingHitAction -= h; } catch { }
+            try { p.remove_BeingHitAction(h); } catch { }
             Hooks.Remove(p);
         }
 
@@ -355,7 +355,9 @@ namespace Mercy
                 ScenarioShield.LiftFor(bot, other);
                 IPlayer person = other.IsAI ? (IPlayer)other.AIData?.BotOwner : other;
                 if (person == null) return;
-                o.BotsGroup?.AddEnemy(person, EBotEnemyCause.addPlayer);
+                // 1.3.5: BotsGroup.AddEnemy is gone; the group's hostility collection is changed the way
+                // the game does it after a rule says "enemy" (enemies/neutrals moved, events raised).
+                o.BotsGroup?.BotGroupHostility?.UpdatePlayerHostilityCollection(person, new HostilityEvaluationResult(BotHostilityStatus.Enemy, "Mercy: truce broken"));
                 EnemyInfo info = Perception.InfoAbout(o, other);
                 if (info != null && info.IgnoreUntilAggression && !Restraint.HoldsFire(bot, person)) info.SetIgnoreState(false);
             }
@@ -390,7 +392,7 @@ namespace Mercy
                     try { if (o?.Memory?.GoalEnemy != null && Perception.Same(o.Memory.GoalEnemy.Person, p.Other)) { o.Memory.GoalEnemy = null; cleared = true; } } catch { }
                 if (Settings.LogRestraint.Value || Settings.LogEncounter.Value)
                     MercyPlugin.Log.LogInfo($"Truce: {Restraint.Name(p.Holder)}'s truce with {Restraint.Name(p.Other)} ends after {now - p.Since:0} s " +
-                        $"({(sees ? $"he sees him, {Vector3.Distance(p.Holder.Position, p.Other.Position):0} m: judged as anyone else from here" : "not in sight")}){(cleared ? "; a stale target on him cleared" : "")}");
+                        $"({(sees ? $"he sees him, {UMath.Distance(p.Holder.Position, p.Other.Position):0} m: judged as anyone else from here" : "not in sight")}){(cleared ? "; a stale target on him cleared" : "")}");
             }
             if (Ended.Count > 0) Announce("no longer friendly");
             Prune();

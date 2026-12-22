@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
@@ -29,9 +30,10 @@ namespace Mercy
             EBodyPart.LeftArm, EBodyPart.RightArm, EBodyPart.LeftLeg, EBodyPart.RightLeg
         };
         private static readonly List<Meds> Kit = new List<Meds>(16);
+        private static readonly Il2CppSystem.Collections.Generic.List<Meds> Found = new Il2CppSystem.Collections.Generic.List<Meds>(16);
         private static readonly List<Meds> One = new List<Meds>(1);
         private static readonly int LootMask = LayerMask.GetMask("Interactive", "Loot");
-        private static readonly Collider[] Hits = new Collider[256];
+        private static readonly Il2CppReferenceArray<Collider> Hits = new Il2CppReferenceArray<Collider>(256);
         private static readonly HashSet<LootItem> Seen = new HashSet<LootItem>();
 
         private const float LookRadius = 3.5f;     // meds this close to him are "dropped for him"
@@ -122,7 +124,11 @@ namespace Mercy
         private static void HisKit(Player bot)
         {
             Kit.Clear();
-            bot.InventoryController?.GetAcceptableItemsNonAlloc(BotMedecine.anySlots, Kit);
+            // The game fills an IL2CPP list; ours is a managed copy of it.
+            Found.Clear();
+            bot.InventoryController?.GetAcceptableItemsNonAlloc<Meds>(BotMedecine.anySlots, Found.Cast<Il2CppSystem.Collections.Generic.IList<Meds>>());
+            for (int i = 0; i < Found.Count; i++) Kit.Add(Found[i]);
+            Found.Clear();
         }
 
         private static bool HandsFree(SurrenderState s) =>
@@ -167,7 +173,7 @@ namespace Mercy
             s.TreatYours = yours;
             s.TreatStageSince = now;
             s.TreatUntil = now + 30f + UseTime(item);
-            s.ComplyUntil = Mathf.Max(s.ComplyUntil, s.TreatUntil);
+            s.ComplyUntil = UMath.Max(s.ComplyUntil, s.TreatUntil);
             s.LowerArms(Settings.LowerSeconds.Value);
             ok = true;
             if (Settings.LogDecisions.Value)
@@ -177,7 +183,7 @@ namespace Mercy
 
         private static float UseTime(Meds m)
         {
-            try { return Mathf.Clamp(m.GetItemComponent<HealthEffectsComponent>()?.UseTime ?? 5f, 1f, 30f); }
+            try { return UMath.Clamp(m.GetItemComponent<HealthEffectsComponent>()?.UseTime ?? 5f, 1f, 30f); }
             catch { return 5f; }
         }
 
@@ -340,7 +346,7 @@ namespace Mercy
             s.Treat = TreatStage.None;
             s.TreatItem = null;
             s.TreatYours = false;
-            if (Trusts(s)) s.ComplyUntil = Mathf.Max(s.ComplyUntil, Time.time + 10f);
+            if (Trusts(s)) s.ComplyUntil = UMath.Max(s.ComplyUntil, Time.time + 10f);
             // Anything still in his hands goes the usual way (CheckDrop) before the arms rise.
             if (!Arsenal.HandsEmpty(s.Bot) && !s.DropPending) SurrenderRegistry.StartDrop(s);
             else if (yours && item != null && Carried(s.Bot, item))
@@ -433,7 +439,7 @@ namespace Mercy
                 if (spotted == null && !StillLoose(item, s.MedsAt)) return;
                 Decide(s, item, captor);
             }
-            finally { Seen.Clear(); System.Array.Clear(Hits, 0, n); }
+            finally { Seen.Clear(); Il2CppHelpers.Clear(Hits, n); }
         }
 
         private static bool StillLoose(Item item, Vector3 near)
@@ -449,7 +455,7 @@ namespace Mercy
                 }
                 return false;
             }
-            finally { System.Array.Clear(Hits, 0, n); }
+            finally { Il2CppHelpers.Clear(Hits, n); }
         }
 
         private static void Decide(SurrenderState s, Meds item, Player captor)
@@ -474,7 +480,7 @@ namespace Mercy
             IHealthController h = s.Bot.HealthController;
             bool heavy = h.FindExistingEffect<IHeavyBleeding>() != null;
             bool bleed = heavy || h.FindExistingEffect<ILightBleeding>() != null;
-            float chance = Mathf.Clamp01((0.3f + 0.6f * s.Injury + (heavy ? 0.3f : bleed ? 0.15f : 0f)) * Mathf.Lerp(1.25f, 0.6f, Mathf.Clamp01(s.Nerve)));
+            float chance = UMath.Clamp01((0.3f + 0.6f * s.Injury + (heavy ? 0.3f : bleed ? 0.15f : 0f)) * UMath.Lerp(1.25f, 0.6f, UMath.Clamp01(s.Nerve)));
             float roll = Dice.Value;
             bool takes = roll < chance;
             if (Settings.LogDecisions.Value)
@@ -493,7 +499,7 @@ namespace Mercy
             s.TreatNeed = need;
             s.TreatStageSince = now;
             s.TreatUntil = now + 6f + Perception.Flat(s.Bot.Position, s.MedsAt) / 0.8f;
-            s.ComplyUntil = Mathf.Max(s.ComplyUntil, s.TreatUntil + 30f);
+            s.ComplyUntil = UMath.Max(s.ComplyUntil, s.TreatUntil + 30f);
             // He gets up for it; following or walking somewhere ends (he waits where he treats).
             if (s.Order == Order.Kneel || s.Order == Order.Follow || s.Order == Order.MoveThere) s.Order = Order.None;
             Gestures.Cancel(s, "going for the meds");

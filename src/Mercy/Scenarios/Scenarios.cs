@@ -116,7 +116,7 @@ namespace Mercy
                 taken.Add(p.Spot);
             }
             float nearest = float.MaxValue;
-            foreach (Vector3 v in taken) nearest = Mathf.Min(nearest, Vector3.Distance(v, me.Position));
+            foreach (Vector3 v in taken) nearest = UMath.Min(nearest, UMath.Distance(v, me.Position));
 
             if (sc.Seed > 0)
             {
@@ -174,8 +174,8 @@ namespace Mercy
             if (p.Existing == null)
             {
                 Participant q = p;
-                p.DeathHandler = _ => OnDeath(q);
-                p.Player.OnPlayerDeadOrUnspawn += p.DeathHandler;
+                p.DeathHandler = GameHook.Gone(_ => OnDeath(q));
+                p.Player.add_OnPlayerDeadOrUnspawn(p.DeathHandler);
                 ScenarioOps.TrackWeapons(p);
                 string id = ScenarioOps.ApplyIdentity(sc, p);
                 if (id != null) { sc.Conditions.Add($"{p.Tag}: {id}"); sc.Note(TL.Info, $"{p.Tag}: {id}"); }
@@ -209,21 +209,21 @@ namespace Mercy
             foreach (Scenario r in Running) foreach (Participant p in r.People) if (p.Existing == null && !p.Removed && !p.Dead) live++;
             if (live >= Settings.ScenarioMaxBots.Value) return "refused: 'Scenario: bots at most' reached";
             Vector3 from = target.Player.Position;
-            Vector3 away = from - sc.Observer.Position; away.y = 0f;
-            away = away.sqrMagnitude < 1f ? sc.Forward : away.normalized;
+            Vector3 away = UMath.Sub(from, sc.Observer.Position); away.y = 0f;
+            away = UMath.SqrMagnitude(away) < 1f ? sc.Forward : UMath.Normalized(away);
             var taken = new List<Vector3>();
             foreach (Participant q in sc.People) if (q.Player != null) taken.Add(q.Player.Position);
             float[] angles = { 0f, 50f, -50f, 100f, -100f };
             string why = null;
             foreach (float a in angles)
             {
-                Vector3 desired = from + Quaternion.Euler(0f, a, 0f) * away * 40f;
+                Vector3 desired = UMath.Add(from, UMath.Mul(Quaternion.Euler(0f, a, 0f) * away, 40f));
                 if (!ScenarioSpawner.FindSpot(desired, from, taken, out Vector3 spot, out why)) continue;
                 var p = new Participant { Owner = sc, Index = sc.People.Count, Tag = "Third party", Squad = "X" + sc.People.Count, FaceTag = target.Tag, Spot = spot };
                 ScenarioPresets.SetKind(p, target.Side == EPlayerSide.Bear ? "USEC" : "BEAR");
                 sc.People.Add(p);
                 ScenarioSpawner.Request(sc, p);
-                return $"{p.Role} requested {Vector3.Distance(spot, from):0} m from {target.Tag} (real bot, hostile to him, no truce)";
+                return $"{p.Role} requested {UMath.Distance(spot, from):0} m from {target.Tag} (real bot, hostile to him, no truce)";
             }
             return $"refused: no valid spot 40 m out ({why})";
         }
@@ -360,7 +360,7 @@ namespace Mercy
                 if (s != null && s.TargetWeapon != p.SeenTarget)
                 {
                     if (s.TargetWeapon != null)
-                        sc.Note(TL.Event, $"{p.Tag}: recovery target {s.TargetWeapon.ShortName.Localized()} ({(s.TargetWeapon == s.DroppedWeapon ? "the gun he dropped" : "another gun")}), {Vector3.Distance(p.Player.Position, s.TargetPoint):0} m away");
+                        sc.Note(TL.Event, $"{p.Tag}: recovery target {s.TargetWeapon.ShortName.Localized()} ({(s.TargetWeapon == s.DroppedWeapon ? "the gun he dropped" : "another gun")}), {UMath.Distance(p.Player.Position, s.TargetPoint):0} m away");
                     else if (p.SeenTarget != null) sc.Note(TL.Event, $"{p.Tag}: no recovery target now ({s.Phase})");
                     p.SeenTarget = s.TargetWeapon;
                 }
@@ -404,8 +404,8 @@ namespace Mercy
             foreach (Participant p in sc.People)
             {
                 if (p.Existing != null || p.Player == null) continue;
-                Vector3 d = p.Player.Position - p.Spot; d.y = 0f;
-                if (d.magnitude > 3f) return $"{p.Tag} is {d.magnitude:0.0} m from his validated spot";
+                Vector3 d = UMath.Sub(p.Player.Position, p.Spot); d.y = 0f;
+                if (UMath.Magnitude(d) > 3f) return $"{p.Tag} is {UMath.Magnitude(d):0.0} m from his validated spot";
                 if (sc.Groups.TryGetValue(p.Squad, out BotsGroup g) && p.Owner2.BotsGroup != g) return $"{p.Tag} isn't in his squad's group";
                 foreach (Participant q in sc.People)
                 {
@@ -418,7 +418,7 @@ namespace Mercy
                 if (p.Player == null || string.IsNullOrEmpty(p.FaceTag) || p.FaceTag == "you") continue;
                 Participant q = sc.Find(p.FaceTag);
                 if (q?.Player == null) continue;
-                float dist = Vector3.Distance(p.Player.Position, q.Player.Position);
+                float dist = UMath.Distance(p.Player.Position, q.Player.Position);
                 bool sight = Perception.LineClear(Perception.Eye(p.Player), Perception.Eye(q.Player));
                 bool enemies = true;
                 try { enemies = p.Squad == q.Squad || (p.Owner2?.BotsGroup != null && p.Owner2.BotsGroup.IsEnemy(q.Player)); } catch { }
@@ -433,7 +433,7 @@ namespace Mercy
         private static void Face(Scenario sc, Participant p)
         {
             if (p.Existing != null || p.Owner2 == null) return;
-            Vector3 at = sc.Anchor + Vector3.up * 1.4f;
+            Vector3 at = UMath.Add(sc.Anchor, UMath.Mul(UMath.Vector3Up, 1.4f));
             if (p.FaceTag == "you" && sc.Observer != null) at = Perception.Eye(sc.Observer);
             else if (!string.IsNullOrEmpty(p.FaceTag) && sc.Find(p.FaceTag)?.Player is Player f) at = Perception.Chest(f);
             try
@@ -522,7 +522,7 @@ namespace Mercy
             {
                 if (p.DeathHandler != null && (object)p.Player != null)
                 {
-                    try { p.Player.OnPlayerDeadOrUnspawn -= p.DeathHandler; }
+                    try { p.Player.remove_OnPlayerDeadOrUnspawn(p.DeathHandler); }
                     catch (Exception e) { MercyPlugin.Report("scenario unhook death event", e); }
                     p.DeathHandler = null;
                 }
@@ -586,6 +586,8 @@ namespace Mercy
 
         private sealed class Listener : ILogListener
         {
+            public LogLevel LogLevelFilter => LogLevel.All;
+
             public void LogEvent(object sender, LogEventArgs e)
             {
                 if (!Active || e == null || e.Source != MercyPlugin.Log || _inListener) return;

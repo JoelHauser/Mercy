@@ -8,8 +8,10 @@ namespace Mercy
     // The mod's per-frame driver: registry upkeep, the surrender checks, the order menu and
     // debug keys. One instance, owned by the plugin (torn down with it). Outside a raid (menus,
     // hideout) it does nothing but the profiler's frame count.
-    internal sealed class Runtime : MonoBehaviour
+    public class Runtime : MonoBehaviour
     {
+        public Runtime(IntPtr pointer) : base(pointer) { }
+
         internal static readonly OrderMenu Menu = new OrderMenu();
         private RuntimeGui _gui;
 
@@ -27,6 +29,12 @@ namespace Mercy
         }
 
         private void Update()
+        {
+            try { Step(); }
+            catch (Exception e) { MercyPlugin.Report("update", e); }   // nothing escapes into the game's own code
+        }
+
+        private void Step()
         {
             Perf.Frame();
             // Latches end on key release even if nothing else runs; ownership lapses by itself.
@@ -142,7 +150,7 @@ namespace Mercy
                 else
                 {
 #if ALLIES
-                    Truce.Friendly(target, me, Settings.TreatedFriendly.Value ? 0f : Mathf.Max(1f, Settings.TreatedTruce.Value), "debug key");
+                    Truce.Friendly(target, me, Settings.TreatedFriendly.Value ? 0f : UMath.Max(1f, Settings.TreatedTruce.Value), "debug key");
 #endif
                     outcome = Allies.Is(target) ? "friendly now (and his squad)" : "friendly now (allies off?)";
                 }
@@ -229,8 +237,10 @@ namespace Mercy
     // enabled MonoBehaviour that has one, several times a frame, whether it draws or not; so
     // this component is only enabled while there is something to draw (Runtime turns it on
     // and off from LateUpdate below). useGUILayout off: we only use GUI.*, no layout pass.
-    internal sealed class RuntimeGui : MonoBehaviour
+    public class RuntimeGui : MonoBehaviour
     {
+        public RuntimeGui(IntPtr pointer) : base(pointer) { }
+
         private GUIStyle _overlay;
         private readonly System.Text.StringBuilder _sb = new System.Text.StringBuilder(512);
 
@@ -258,7 +268,7 @@ namespace Mercy
             foreach (SurrenderState s in SurrenderRegistry.All)
             {
                 if (s.Bot == null) continue;
-                float d = me != null ? Vector3.Distance(me.Position, s.Bot.Position) : 0f;
+                float d = me != null ? UMath.Distance(me.Position, s.Bot.Position) : 0f;
                 _sb.Append($"{(Scenarios.Watching(s.Bot) ? "[scenario] " : "")}{s.Name}: {s.Phase}{(s.Suspended ? " (asleep)" : "")}{(s.LyingDown ? (EuphoriaAdapter.Down(s.Bot) ? " (knocked down: Euphoria)" : " (lying down)") : "")}, order {s.Order}, nerve {s.Nerve:0.00}, arms {s.Weight:0.00}, {d:0} m");
                 if (s.TargetWeapon != null) _sb.Append($", going for {s.TargetWeapon.ShortName.Localized()}");
                 if (s.Phase == Phase.HandsUp)

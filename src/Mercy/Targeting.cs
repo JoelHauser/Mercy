@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using System;
 using Comfort.Common;
 using EFT;
@@ -12,7 +13,8 @@ namespace Mercy
     // but only if nothing solid is in between. Never falls back to "the nearest bot".
     internal static class Targeting
     {
-        private static readonly RaycastHit[] Hits = new RaycastHit[32];
+        private static readonly Il2CppStructArray<RaycastHit> Hits = new Il2CppStructArray<RaycastHit>(32);   // the game writes into it
+        private static readonly RaycastHit[] Sorted = new RaycastHit[32];
         private const float SphereRadius = 0.25f;
 
         private static int Mask =>
@@ -22,7 +24,7 @@ namespace Mercy
         {
             if (me == null) return null;
             Vector3 eye = Perception.Eye(me);
-            Vector3 dir = me.LookDirection.normalized;
+            Vector3 dir = UMath.Normalized(me.LookDirection);
 
             Player hit = FirstAlong(me, Physics.RaycastNonAlloc(eye, dir, Hits, range, Mask, QueryTriggerInteraction.Ignore), out bool blocked);
             if (hit != null || blocked) return hit;
@@ -36,10 +38,11 @@ namespace Mercy
         private static Player FirstAlong(Player me, int n, out bool blocked)
         {
             blocked = false;
-            Array.Sort(Hits, 0, n, HitDistance.Instance);
+            for (int i = 0; i < n; i++) Sorted[i] = Hits[i];
+            Array.Sort(Sorted, 0, n, HitDistance.Instance);
             for (int i = 0; i < n; i++)
             {
-                Collider c = Hits[i].collider;
+                Collider c = Sorted[i].collider;
                 if (c == null) continue;
                 Player p = c.GetComponentInParent<Player>();
                 if (p == me) continue;

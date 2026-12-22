@@ -42,8 +42,6 @@ namespace Mercy
         private const float SurrenderInterrupt = 0.4f;
         private const int SurrenderImportance = 1000;
 
-        private static readonly AccessTools.FieldRef<Player, BetterSource> SpeechSourceRef =
-            AccessTools.FieldRefAccess<Player, BetterSource>("_speechSource");
         private static readonly HashSet<string> MissingLogged = new HashSet<string>();
         private static readonly List<EPhraseTrigger> Options = new List<EPhraseTrigger>(8);
 
@@ -134,7 +132,7 @@ namespace Mercy
             if (s.PendingVoice != null && s.PendingPriority > pr) return;
             s.PendingVoice = e;
             s.PendingPriority = pr;
-            s.PendingVoiceAt = now + Mathf.Max(0f, delay);
+            s.PendingVoiceAt = now + UMath.Max(0f, delay);
             s.PendingVoiceUntil = s.PendingVoiceAt + RetryWindow;
         }
 
@@ -198,7 +196,7 @@ namespace Mercy
             bool bold = s.Nerve >= 0.9f || (s.Nerve >= 0.7f && s.Fight >= 1.2f) || Presence.Defiant(s);
             VoiceEvent e;
             if (Settings.DefiantRemarks.Value && bold && Dice.Value < (Presence.Defiant(s) ? 0.65f : 0.5f)) e = VoiceEvent.Defiant;
-            else if (s.Injury >= 0.5f || Dice.Value < Mathf.Clamp01(0.35f * Presence.Plead(s))) e = VoiceEvent.Plead;
+            else if (s.Injury >= 0.5f || Dice.Value < UMath.Clamp01(0.35f * Presence.Plead(s))) e = VoiceEvent.Plead;
             else e = VoiceEvent.Idle;
             Say(s, e);
         }
@@ -212,7 +210,7 @@ namespace Mercy
             foreach (SurrenderState o in SurrenderRegistry.All)
             {
                 if (o == s || o.Bot == null) continue;
-                if ((o.Bot.Position - at).sqrMagnitude > r * r) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(o.Bot.Position, at))) > r * r) continue;
                 if (o.Bot.Speaker != null && o.Bot.Speaker.Busy) return true;
                 if (now - o.SpokeAt < Settings.ChatterGap.Value) return true;
             }
@@ -255,7 +253,7 @@ namespace Mercy
                 s.LastLine = line;
                 s.NextVoice = now + Settings.VoiceCooldown.Value;
                 if (e == VoiceEvent.Surrender) s.NextSurrenderVoice = now + Settings.VoiceCooldown.Value;
-                s.NextChatter = Mathf.Max(s.NextChatter, now + Settings.ChatterMin.Value);
+                s.NextChatter = UMath.Max(s.NextChatter, now + Settings.ChatterMin.Value);
                 s.VerifyAt = now + VerifyAfter;
                 s.VerifyClip = speaker.Clip;
                 Encounter.TookFloor(s.Bot, s, speaker.Clip != null ? speaker.Clip.Length : 1.5f);
@@ -284,8 +282,8 @@ namespace Mercy
             s.VerifyClip = null;
             if (!Settings.LogVoice.Value || bot == null) return;
 
-            BetterSource src = SpeechSourceRef(bot);
-            AudioSource audio = src != null ? src.source1 : null;
+            BetterSource src = bot._speechSource;
+            AudioSource audio = src != null ? src.Source1 : null;
             string result;
             if (clip?.Clip != null && audio != null && audio.isPlaying && audio.clip == clip.Clip)
                 result = $"audible ({clip.Clip.name}, {clip.Length:0.0} s)";
@@ -324,8 +322,8 @@ namespace Mercy
 
         private static string Outcome(Player bot, TaggedClip clip)
         {
-            BetterSource src = SpeechSourceRef(bot);
-            AudioSource audio = src != null ? src.source1 : null;
+            BetterSource src = bot._speechSource;
+            AudioSource audio = src != null ? src.Source1 : null;
             if (clip?.Clip != null && audio != null && audio.isPlaying && audio.clip == clip.Clip)
                 return $"audible ({clip.Clip.name}, {clip.Length:0.0} s)";
             if (src != null && bot.IsOutOfProtagonistsRange(src.MaxDistance))

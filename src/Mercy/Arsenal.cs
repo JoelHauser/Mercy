@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +20,7 @@ namespace Mercy
         private static readonly int LootMask = LayerMask.GetMask("Interactive", "Loot", "Deadbody");
         // Big enough for a 60 m sphere over a few bodies (a dozen-plus colliders each) without
         // silently dropping guns; cleared after use so it holds no references between calls.
-        private static readonly Collider[] Hits = new Collider[1024];
+        private static readonly Il2CppReferenceArray<Collider> Hits = new Il2CppReferenceArray<Collider>(1024);
 
         internal static readonly EquipmentSlot[] GunSlots =
         {
@@ -124,12 +125,12 @@ namespace Mercy
         private static void Empty(Player bot, Action onEmpty, Action onFailed)
         {
             // The callback also arrives when the change fails; only a success empties the hands.
-            Callback<IEmptyHandsController> done = result =>
+            Callback<IEmptyHandsController> done = (Action<Result<IEmptyHandsController>>)(result =>
             {
                 if (!result.Succeed) { onFailed?.Invoke(); return; }
                 MercyPlugin.Try("hands empty", () => bot.SetInHands(false));
                 onEmpty?.Invoke();
-            };
+            });
             if (!Settings.FastHolster.Value)
             {
                 bot.SetEmptyHands(result => { if (result.Succeed) onEmpty?.Invoke(); else onFailed?.Invoke(); });
@@ -137,7 +138,7 @@ namespace Mercy
             }
             new Player.Process<Player.EmptyHandsController, IEmptyHandsController>(
                 bot,
-                () => Player.EmptyHandsController.CreateController<Player.EmptyHandsController>(bot),
+                (Func<Player.EmptyHandsController>)(() => Player.EmptyHandsController.CreateController<Player.EmptyHandsController>(bot)),
                 null,
                 fastHide: true).Proceed(null, done, true);
         }
@@ -445,7 +446,7 @@ namespace Mercy
                 foreach (ArmorComponent plate in item.GetItemComponentsInChildren<ArmorComponent>())
                     best = Math.Max(best, plate.ArmorClass);
             }
-            h.Protection = Mathf.Clamp01(best / 6f);
+            h.Protection = UMath.Clamp01(best / 6f);
 
             Handbook handbook = Singleton<Handbook>.Instance;
             if (handbook?.StructuredItems == null) { h.KitValue = -1f; return; }
@@ -574,7 +575,7 @@ namespace Mercy
                 }
                 return false;
             }
-            finally { Seen.Clear(); Array.Clear(Hits, 0, n); }
+            finally { Seen.Clear(); Il2CppHelpers.Clear(Hits, n); }
         }
 
         // Nearest gun on the ground or on a body, not too close to the threat and not
@@ -590,7 +591,7 @@ namespace Mercy
         private static Item FindWeaponInner(Player bot, Vector3 threat, float avoidRadius, float radius,
             ICollection<Item> skip, out Vector3 at)
         {
-            at = Vector3.zero;
+            at = UMath.Vector3Zero;
             Claimed.Clear();
             foreach (SurrenderState s in SurrenderRegistry.All)
                 if (s.Bot != bot && s.TargetWeapon != null) Claimed.Add(s.TargetWeapon);
@@ -611,8 +612,8 @@ namespace Mercy
                     if (io == null || !Seen.Add(io)) continue;
 
                     Vector3 pos = io.transform.position;
-                    float sq = (pos - centre).sqrMagnitude;
-                    if (sq >= bestSq || (pos - threat).sqrMagnitude <= avoid2) continue;
+                    float sq = UMath.SqrMagnitude((UMath.Sub(pos, centre)));
+                    if (sq >= bestSq || UMath.SqrMagnitude((UMath.Sub(pos, threat))) <= avoid2) continue;
 
                     Item weapon = null;
                     if (io is LootItem loot)
@@ -629,7 +630,7 @@ namespace Mercy
                 }
                 return best;
             }
-            finally { Seen.Clear(); Claimed.Clear(); Array.Clear(Hits, 0, n); }
+            finally { Seen.Clear(); Claimed.Clear(); Il2CppHelpers.Clear(Hits, n); }
         }
 
         private static bool Wanted(Item w, ICollection<Item> skip) =>
