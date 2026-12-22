@@ -1,3 +1,4 @@
+using SPTushonka.Reflection.Patching;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -86,15 +87,13 @@ namespace Mercy
                 _enemyIdRead = FastGetter<string>.For(_enemyId);
                 if (choose == null || _owner == null || _visible == null || _known == null || _goal == null || _enemyId == null ||
                     _ownerRead == null || _visibleRead == null || _knownRead == null || _goalRead == null || _enemyIdRead == null ||
-                    !typeof(IList).IsAssignableFrom(_visible.PropertyType) || MercyPlugin.Harmony == null)
+                    !typeof(IList).IsAssignableFrom(_visible.PropertyType))
                 {
                     MercyPlugin.Log.LogWarning("SAIN target filter: SAIN's enemy controller didn't match (different SAIN version?); " +
                         "restraint relies on the game's target and the trigger guard");
                     return;
                 }
-                MercyPlugin.Harmony.Patch(choose,
-                    prefix: new HarmonyMethod(typeof(SainTargetFilter), nameof(Prefix)),
-                    postfix: new HarmonyMethod(typeof(SainTargetFilter), nameof(Postfix)));
+                if (!new SainChooseEnemyPatch(choose).TryEnable()) return;
                 Patched = true;
                 MercyPlugin.Log.LogInfo($"SAIN target filter on: a bot that holds fire at a prisoner doesn't pick him as SAIN's target; " +
                     $"a bot that decided to kill one is steered to him ({(_goalSet != null ? "yes" : "NO: SAIN's GoalEnemy has no setter")})");
@@ -112,7 +111,18 @@ namespace Mercy
             return Restraint.HoldsFireAtId(self, id) || ScenarioShield.BlocksId(self, id) || Truce.BlocksId(self, id);
         }
 
-        private static void Prefix(object __instance, ref object __state)
+        private sealed class SainChooseEnemyPatch : MercyTargetPatch
+        {
+            internal SainChooseEnemyPatch(MethodBase target) : base(target) { }
+
+            [PatchPrefix]
+            private static void Prefix(object __instance, ref object __state) => Before(__instance, ref __state);
+
+            [PatchPostfix]
+            private static void Postfix(object __instance, object __state, ref object __result) => After(__instance, __state, ref __result);
+        }
+
+        private static void Before(object __instance, ref object __state)
         {
             __state = null;
             if (!Restraint.Any && !ScenarioShield.Active && !Truce.Active) return;
@@ -160,7 +170,7 @@ namespace Mercy
         // and re-selects from the filtered lists, plain SAIN simply has no target this tick.
         private static readonly object Restraining = new object();
 
-        private static void Postfix(object __instance, object __state, ref object __result)
+        private static void After(object __instance, object __state, ref object __result)
         {
             if (__state == null && !Judgement.Watching) return;
             long t0 = Perf.Begin();

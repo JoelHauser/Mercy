@@ -10,6 +10,50 @@ Stack: C# (LangVersion latest, net472, `TreatWarningsAsErrors`), Harmony, BepInE
 Offline tools: Python 3 (+UnityPy) and one .NET test (`tools/`). The developer is Joel; he tests in
 game and sends LogOutput.log and screenshots.
 
+## SPT 5.0 port (branch spt-5.0, version 2.0.0): read this first
+
+EFT 1.3.5.1.48982, IL2CPP, BepInEx 6, .NET 10. 4.1 lives on main; a 5.0 fix never goes into the 4.1 source unless Joel asks.
+
+**LEAVING OFF (2026-12-22): ON HOLD until DrakiaXYZ releases an official BigBrain for SPT 5.0** (Joel's call). No release before then.
+Builds pass (default and `-p:Allies=true`, 0 warnings), SPT analyzer clean, 0 invalid interop calls.
+
+First raid (2026-12-22, Woods, two scenario Scavs, no SAIN/ORBIT), from the log:
+- Worked: load, scenario spawns, drop, hands up (both men posed after the arm batch), hands on head, turn around, drop your kit, voice,
+  flinch. Follow was ordered on the second man; the log doesn't show whether he did.
+- Bug: every bot froze once a dropped gun was picked up (LookSensor.UpdateLook read the destroyed muzzle and threw 1,403 times; that
+  aborts BotsController.UpdateByUnity). Fix: `LookFromDeadGunPatch` in WeaponState.cs. Built, NEVER RUN.
+- Joel saw the arms go down and back up. Likely the same freeze (broke free, stuck, caught again, arms wait for the meds in his hands).
+  Not proven; watch for it on a man who never tried to escape.
+- Torso lean 41-43 deg on both: check from the side for a hunched look.
+- Not tried: kneeling, bot captors, truces, running away, a far bot, allies, any other mod's 5.0 version.
+
+Mercy.dll was taken out of H:\5PT on 2026-12-22 (Joel's word); NeoMindStd's DrakiaXYZ-BigBrain.dll is still there. Install only with
+the game and the server closed.
+
+When the official BigBrain is out:
+1. Put it in H:\5PT in place of the fork's DLL. Compare its GUID (xyz.drakia.bigbrain), version and the API Mercy uses (CustomLayer,
+   CustomLogic, ActionData, BrainManager.AddCustomLayer / GetActiveLayerName) with the fork's.
+2. `scripts\pack.ps1 -SPTPath H:\5PT` (add `-BigBrainDll` if it isn't in the install), then SPTStudy's jitcheck and SPT's analyzer.
+3. Merge anything new from main, install, and raid with the checklist at the end of this section.
+
+- Hard dependency: a BigBrain built for 5.0. DrakiaXYZ's releases are 4.1 only; NeoMindStd's branch port/spt5-48982 (PR #14, closed
+  unmerged) is what this was written and run against (clone and build: H:\SPTMods\_spt5\SPT-BigBrain, not ours, never ship it).
+- Patches: one `MercyPatch` (SPT ModulePatch) subclass per target, enabled by hand in `MercyPatch.EnableAll`, taken off by `DisableAll`.
+  SAIN and COMET patches are `MercyTargetPatch`, enabled when those mods are found.
+- Arms: nearby players' arms are solved in a native batch AFTER VisualPass. ArmPosePatch poses a man at the end of VisualPass unless
+  EnqueueLocalSceneIkPlayer queued him this frame; then ArmBatchAppliedPatch (Player.IkApply) does. The log says which, once per man
+  ("posed at the end of VisualPass" / "posed after the game's arm batch"). Never both in one frame: partial weights would blend twice.
+- Input: DispatchInput/DeliverInput are inlined (a patch never runs). InputGuard filters after InputPreset.UpdateInput and before
+  InputManager.FixedUpdate.
+- Hostility: BotsGroup.AddEnemy is gone; Truce/Allies use BotGroupHostility.UpdatePlayerHostilityCollection(..., Enemy).
+- Same object: `Il2CppHelpers.Same(a, b)` (pointers), never `(object)a == b` on game objects.
+- NonAlloc physics needs Il2Cpp arrays: a managed array is copied and stays empty.
+- Unity math goes through UMath.cs (managed copies); Quaternion stays native.
+
+Next raid, in this order: make a man surrender, pick up his gun, look away (he must run, and other bots keep moving); let one go (he
+runs); arms on a near and a far bot; the order menu's keys not switching weapons; kneeling; follow; a bot captor; the load log ("shares
+its native body" on one of our patches would be a problem).
+
 ## Read first
 
 1. This file, then [docs/CURRENT_STATUS.md](docs/CURRENT_STATUS.md) (what is in flight, what is

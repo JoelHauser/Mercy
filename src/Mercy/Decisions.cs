@@ -79,7 +79,7 @@ namespace Mercy
                 if (CaptorLoot.Busy(captor, out string busy))
                 {
                     bool walking = busy.StartsWith("walking");
-                    float off = Vector3.Angle(captor.LookDirection, Perception.Chest(bot) - Perception.Eye(captor));
+                    float off = Vector3.Angle(captor.LookDirection, UMath.Sub(Perception.Chest(bot), Perception.Eye(captor)));
                     kind = $"his captor is {busy}";
                     strength = walking ? (off > watchAngle ? 0.8f : 0.6f) : 0.9f;
                     clear = !walking || off > watchAngle;
@@ -90,7 +90,7 @@ namespace Mercy
             // Only what he can see or hear: where the gun points, and gunfire (0.9.0: no longer
             // the captor's internal "busy" state or whether anyone had custody of him).
             Vector3 eye = Perception.Eye(captor);
-            float angle = Vector3.Angle(captor.LookDirection, Perception.Chest(bot) - eye);
+            float angle = Vector3.Angle(captor.LookDirection, UMath.Sub(Perception.Chest(bot), eye));
             if (Time.time - SurrenderRegistry.HistoryOf(captor).ShotAt < 1.5f && angle > watchAngle * 0.5f)
             {
                 kind = ai ? "his captor is shooting at someone else" : "you're shooting at someone else";
@@ -100,7 +100,7 @@ namespace Mercy
             if (angle > watchAngle)
             {
                 kind = ai ? $"his captor looks {angle:0} deg away" : $"you look {angle:0} deg away";
-                strength = Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(watchAngle, 90f, angle));
+                strength = UMath.Lerp(0.5f, 1f, UMath.InverseLerp(watchAngle, 90f, angle));
                 return false;
             }
             if (!Perception.LineClear(eye, Perception.Chest(bot))) { kind = "something is between them"; strength = 0.7f; return false; }
@@ -115,7 +115,7 @@ namespace Mercy
             Player b = s?.Bot;
             if (b == null) return null;
             if (s.Weight < 0.75f) return "lowering his hands";
-            if (b.Velocity.sqrMagnitude > 0.6f * 0.6f) return "moving off";
+            if (UMath.SqrMagnitude(b.Velocity) > 0.6f * 0.6f) return "moving off";
             if (s.Kneel == KneelPhase.GettingUp && s.KneelUrgent && s.KneelT < 0.8f) return "starting to get up";
             if (s.DrawPending || !Arsenal.HandsEmpty(b)) return "reaching for a weapon";
             return null;
@@ -137,13 +137,13 @@ namespace Mercy
             foreach (RestraintEntry e in map.Values)
             {
                 if (!e.Squad || !e.Holds || e.Observer == captor || !Perception.Alive(e.Observer)) continue;
-                if ((e.Observer.Position - bot.Position).sqrMagnitude > 25f * 25f) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(e.Observer.Position, bot.Position))) > 25f * 25f) continue;
                 // 0.15.0: a squadmate he can't see (behind a kneeling man) is assumed to cover
                 // him only if close (heard); far behind him, unknown, so not counted either way.
                 if (!Presence.InView(s, Perception.Eye(e.Observer)))
                 {
                     if (!s.SeenSquad.Contains(e.Observer)) continue;
-                    if ((e.Observer.Position - bot.Position).sqrMagnitude > 8f * 8f || !Perception.LineClear(eye, Perception.Eye(e.Observer))) continue;
+                    if (UMath.SqrMagnitude((UMath.Sub(e.Observer.Position, bot.Position))) > 8f * 8f || !Perception.LineClear(eye, Perception.Eye(e.Observer))) continue;
                     who = $"{Restraint.Name(e.Observer)} (behind him, assumed)";
                     return true;
                 }
@@ -178,11 +178,11 @@ namespace Mercy
             int n = 0;
             for (int i = 0; i < group.MembersCount; i++)
             {
-                BotOwner m = group.Member(i);
+                BotOwner m = group.BotAt(i);
                 if (m == null || m == owner || m.IsDead) continue;
                 Player mp = m.GetPlayer;
                 if (mp == null || !Perception.Alive(mp) || SurrenderRegistry.HoldsBot(mp)) continue;
-                if ((mp.Position - self.Position).sqrMagnitude <= r * r) n++;
+                if (UMath.SqrMagnitude((UMath.Sub(mp.Position, self.Position))) <= r * r) n++;
             }
             return n;
         }
@@ -194,14 +194,14 @@ namespace Mercy
             float now = Time.time;
             bool fresh = now >= s.ComplyUntil;
             float hold = Settings.IntimidationSeconds.Value * (1.3f - 0.6f * s.Nerve) * Dice.Range(0.8f, 1.2f);
-            s.ComplyUntil = Mathf.Max(s.ComplyUntil, now + hold);
+            s.ComplyUntil = UMath.Max(s.ComplyUntil, now + hold);
             s.DecideAt = -1f;
             s.OpenSince = -1f;
             s.LastCovered = true;
             Gestures.Cancel(s, "warning shot");
             Presence.OnWarningShot(s);
             if (!fresh) return;
-            if (Settings.Chatter.Value && Dice.Value < Mathf.Clamp01(Settings.ReplyChance.Value + 0.3f))
+            if (Settings.Chatter.Value && Dice.Value < UMath.Clamp01(Settings.ReplyChance.Value + 0.3f))
                 Voice.Say(s, VoiceEvent.Threatened, s.NoticeDelay());
             if (Settings.LogDecisions.Value)
                 MercyPlugin.Log.LogInfo($"{s.Name}: warning shot from {shooter.Profile?.Nickname} passed {miss:0.0} m away: freezes for {hold:0.0} s (nerve {s.Nerve:0.00})");

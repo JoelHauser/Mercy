@@ -46,11 +46,11 @@ namespace Mercy
             switch (k)
             {
                 case KneelVariantKind.Settled:
-                    thigh = Mathf.Max(0f, Settings.KneelSettledThigh.Value - baseDeg);
+                    thigh = UMath.Max(0f, Settings.KneelSettledThigh.Value - baseDeg);
                     lean = SettledLean;
                     return;
                 case KneelVariantKind.Tense:
-                    thigh = -Mathf.Min(6f, Mathf.Max(0f, baseDeg - 2f));
+                    thigh = -UMath.Min(6f, UMath.Max(0f, baseDeg - 2f));
                     lean = Settings.KneelTenseLean.Value;
                     return;
             }
@@ -64,17 +64,17 @@ namespace Mercy
             s.KVarToThigh = thigh;
             s.KVarToLean = lean;
             s.KVarBlendT = 0f;
-            s.KVarBlendSecs = Mathf.Max(0.05f, secs);
+            s.KVarBlendSecs = UMath.Max(0.05f, secs);
         }
 
         // Every frame from Update (any phase): the eased move to the current target.
         private static void VariantTick(SurrenderState s, float dt)
         {
             if (s.KVarBlendT >= 1f) return;
-            s.KVarBlendT = Mathf.Min(1f, s.KVarBlendT + dt / s.KVarBlendSecs);
-            float e = Mathf.SmoothStep(0f, 1f, s.KVarBlendT);
-            s.KVarThigh = Mathf.Lerp(s.KVarFromThigh, s.KVarToThigh, e);
-            s.KVarLean = Mathf.Lerp(s.KVarFromLean, s.KVarToLean, e);
+            s.KVarBlendT = UMath.Min(1f, s.KVarBlendT + dt / s.KVarBlendSecs);
+            float e = UMath.SmoothStep(0f, 1f, s.KVarBlendT);
+            s.KVarThigh = UMath.Lerp(s.KVarFromThigh, s.KVarToThigh, e);
+            s.KVarLean = UMath.Lerp(s.KVarFromLean, s.KVarToLean, e);
         }
 
         // TryBegin, once the base kneel fits here: which variant, checked against where he is. The
@@ -115,9 +115,9 @@ namespace Mercy
                 case DemeanorKind.Cautious: wS *= 0.8f; wT *= 1.3f; break;
                 case DemeanorKind.Defiant: wS *= 0.3f; wT *= 1.8f; break;
             }
-            wS *= Mathf.Lerp(1.4f, 0.7f, s.Nerve);
-            wT *= Mathf.Lerp(0.6f, 1.4f, s.Nerve);
-            float legs = Mathf.Max(s.KneelLegHurt[0], s.KneelLegHurt[1]);
+            wS *= UMath.Lerp(1.4f, 0.7f, s.Nerve);
+            wT *= UMath.Lerp(0.6f, 1.4f, s.Nerve);
+            float legs = UMath.Max(s.KneelLegHurt[0], s.KneelLegHurt[1]);
             wS *= 1f + 0.6f * legs;              // weight off the knees
             bool weighing = s.OpenSince >= 0f;   // he is watching an opening: ready to move
             if (weighing) { wS *= 0.5f; wT *= 1.5f; }
@@ -136,23 +136,23 @@ namespace Mercy
             for (int i = 0; i < 2; i++)
             {
                 float dk = s.KneelGround[i], df = s.KneelGround[i + 2];
-                if (Mathf.Abs(dk - df) > 0.05f) { why = $"his {(i == 0 ? "left" : "right")} foot is {df - dk:+0.00;-0.00} m off his knee's level"; return false; }
+                if (UMath.Abs(dk - df) > 0.05f) { why = $"his {(i == 0 ? "left" : "right")} foot is {df - dk:+0.00;-0.00} m off his knee's level"; return false; }
             }
             KneelRig rig = s.Rig;
             float thigh = 0.5f * (rig.Legs[0].Thigh + rig.Legs[1].Thigh);
             VariantOffsets(s, KneelVariantKind.Settled, out float dThigh, out _);
             float baseT = Tilt(s), t = baseT + dThigh * Mathf.Deg2Rad;
-            float back = thigh * (Mathf.Sin(t) - Mathf.Sin(baseT));
-            float hipY = Settings.KneeHeight.Value + thigh * Mathf.Cos(t);
+            float back = thigh * (UMath.Sin(t) - UMath.Sin(baseT));
+            float hipY = Settings.KneeHeight.Value + thigh * UMath.Cos(t);
             float headY = hipY + rig.TorsoLength;
-            Vector3 c = o - f * back;
+            Vector3 c = UMath.Sub(o, UMath.Mul(f, back));
             Kit(s.Bot, out bool pack, out bool vest, out bool helmet);
             int mask = LayersMaskController.HighPolyWithTerrainMask;
             float body = 0.16f + (vest ? 0.03f : 0f);
             float top = headY + 0.12f + (helmet ? 0.04f : 0f);
-            if (Blocked(Physics.OverlapCapsuleNonAlloc(c + Vector3.up * (hipY + 0.12f), c + Vector3.up * top, body, Hits, mask, QueryTriggerInteraction.Ignore), out string torso))
+            if (Blocked(Physics.OverlapCapsuleNonAlloc(UMath.Add(c, UMath.Mul(UMath.Vector3Up, (hipY + 0.12f))), UMath.Add(c, UMath.Mul(UMath.Vector3Up, top)), body, Hits, mask, QueryTriggerInteraction.Ignore), out string torso))
             { why = $"{torso} behind him"; return false; }
-            if (pack && Blocked(Physics.OverlapCapsuleNonAlloc(c - f * 0.26f + Vector3.up * (hipY + 0.12f), c - f * 0.26f + Vector3.up * (headY - 0.2f), 0.13f, Hits, mask, QueryTriggerInteraction.Ignore), out string bk))
+            if (pack && Blocked(Physics.OverlapCapsuleNonAlloc(UMath.Add(UMath.Sub(c, UMath.Mul(f, 0.26f)), UMath.Mul(UMath.Vector3Up, (hipY + 0.12f))), UMath.Add(UMath.Sub(c, UMath.Mul(f, 0.26f)), UMath.Mul(UMath.Vector3Up, (headY - 0.2f))), 0.13f, Hits, mask, QueryTriggerInteraction.Ignore), out string bk))
             { why = $"{bk} where his backpack would go"; return false; }
             why = null;
             return true;
@@ -177,7 +177,7 @@ namespace Mercy
             if (want == s.KVarTarget) return;
             if (want == KneelVariantKind.Settled)
             {
-                if (!SettledFits(s, s.KneelAnchor, s.KneelAnchorFwd, Vector3.Cross(Vector3.up, s.KneelAnchorFwd), out string no))
+                if (!SettledFits(s, s.KneelAnchor, s.KneelAnchorFwd, UMath.Cross(UMath.Vector3Up, s.KneelAnchorFwd), out string no))
                 {
                     s.KVarChosenAt = now;   // not again for a while
                     if (Settings.VerboseLogs.Value) Log(s, $"kneel: would settle back, but {no}");
@@ -200,7 +200,7 @@ namespace Mercy
             if (s.KVarThigh <= 8f && s.KVarToThigh <= 8f) return 0f;
             float secs = rise == KneelRise.Escape ? 0.3f : rise == KneelRise.Defensive ? 0.4f : 0.6f;   // tools/kneelsim/variants.py: hips <= 30 mm per frame
             VariantOffsets(s, KneelVariantKind.Tense, out float tThigh, out _);
-            BlendTo(s, Mathf.Max(tThigh, RiseReadyThigh), RiseReadyLean, secs);
+            BlendTo(s, UMath.Max(tThigh, RiseReadyThigh), RiseReadyLean, secs);
             s.KVarShifting = true;
             return secs * 0.65f;
         }

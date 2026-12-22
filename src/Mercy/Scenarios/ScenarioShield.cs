@@ -37,7 +37,7 @@ namespace Mercy
         private static float _nextScan;
         private static float _logAt;
         private static Player _hooked;
-        private static System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float> _hitHandler;
+        private static HitAction _hitHandler;
 
         internal static bool Blocks(Player shooter, IPlayer target)
         {
@@ -188,21 +188,21 @@ namespace Mercy
             if (_hooked == me || me == null) return;
             UnhookObserver();
             _hooked = me;
-            _hitHandler = (info, part, absorbed) =>
+            _hitHandler = GameHook.Hit((info, part, absorbed) =>
             {
                 Player shooter = null;
                 try { shooter = Perception.PlayerOf(info.Player?.iPlayer); } catch { }
                 if (shooter != null && Blocks(shooter, me))
                     MercyPlugin.Log.LogWarning($"SCENARIO SHIELD LEAK (hit): {Restraint.Name(shooter)} hit you through the observer override ({part})");
-            };
-            me.BeingHitAction += _hitHandler;
+            });
+            me.add_BeingHitAction(_hitHandler);
         }
 
         private static void UnhookObserver()
         {
             if ((object)_hooked != null && _hitHandler != null)
             {
-                try { _hooked.BeingHitAction -= _hitHandler; } catch { }
+                try { _hooked.remove_BeingHitAction(_hitHandler); } catch { }
             }
             _hooked = null;
             _hitHandler = null;

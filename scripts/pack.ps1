@@ -12,8 +12,8 @@
     BigBrain is a dependency the player installs separately; it is never packed.
 
 .PARAMETER SPTPath
-    The SPT install root to compile against (and install into, with -Install). It must have been
-    started through the SPT Launcher once, so its Assembly-CSharp is the patched one.
+    The SPT 5.0 install root to compile against (and install into, with -Install). It must have been
+    started once, so BepInEx has generated its interop assemblies.
 
 .PARAMETER BigBrainDll
     DrakiaXYZ-BigBrain.dll to compile against, when the install doesn't have BigBrain.
@@ -22,8 +22,8 @@
     Also copy the built plugin into the install's BepInEx\plugins.
 
 .EXAMPLE
-    scripts\pack.ps1 -SPTPath C:\HUH
-    scripts\pack.ps1 -SPTPath C:\HUH -BigBrainDll D:\BigBrain\DrakiaXYZ-BigBrain.dll -Install
+    scripts\pack.ps1 -SPTPath H:\5PT
+    scripts\pack.ps1 -SPTPath H:\5PT -BigBrainDll D:\BigBrain\DrakiaXYZ-BigBrain.dll -Install
 #>
 param(
     [Parameter(Mandatory = $true)][string] $SPTPath,
@@ -39,8 +39,8 @@ $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\Mercy\Mercy.csproj'
 $source = Join-Path $root 'src\Mercy\MercyPlugin.cs'
 
-if (-not (Test-Path (Join-Path $SPTPath 'BepInEx\core\BepInEx.dll'))) {
-    throw "SPTPath '$SPTPath' is not an SPT install root: no BepInEx\core\BepInEx.dll."
+if (-not (Test-Path (Join-Path $SPTPath 'BepInEx\interop\Assembly-CSharp.dll'))) {
+    throw "SPTPath '$SPTPath' is not an SPT 5.0 install root that was launched once: no BepInEx\interop\Assembly-CSharp.dll."
 }
 
 # ---- version agreement -----------------------------------------------------------
@@ -87,7 +87,7 @@ $entries = [ordered]@{
 
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$zip = Join-Path $dist "Mercy-$version.zip"
+$zip = Join-Path $dist "Mercy-$version-SPT5.0.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 
 $archive = [System.IO.Compression.ZipFile]::Open($zip, [System.IO.Compression.ZipArchiveMode]::Create)

@@ -72,12 +72,12 @@ namespace Mercy
             if (!Settings.StopLeftoverMove.Value) return;   // debug A/B: the old behaviour
             BotMover m = BotOwner.Mover;
             bool path = m != null && m.HasPathAndNoComplete;
-            bool input = Me.InputDirection.sqrMagnitude > 1e-4f;
+            bool input = UMath.SqrMagnitude(Me.InputDirection) > 1e-4f;
             if (!path && !input) return;
             float speed = 0f;
             try { speed = Me.MovementContext.ActualLinearVelocity; } catch { }
             if (path) { BotOwner.StopMove(); BotOwner.SetTargetMoveSpeed(0f); }
-            if (input) Me.Move(Vector2.zero);
+            if (input) Me.Move(UMath.Vector2Zero);
             if (Me.IsSprintEnabled) Me.EnableSprint(false);
             BotOwner.Sprint(false);
             // A walk of ours that just ended leaves its last input at ~0 speed: zeroed, nothing to say.
@@ -260,7 +260,7 @@ namespace Mercy
             if (s.TEscape < 0f) { s.TEscape = now; s.EscapeKind = s.Phase.ToString(); }
             if (s.THandsDown < 0f && !s.ArmsUp && s.Progress <= 0f) s.THandsDown = now;
             if (s.TOnFeet < 0f && !Kneel.Posing(s)) s.TOnFeet = now;
-            if (s.TFirstMove < 0f && Me.Velocity.sqrMagnitude > 0.5f * 0.5f) s.TFirstMove = now;
+            if (s.TFirstMove < 0f && UMath.SqrMagnitude(Me.Velocity) > 0.5f * 0.5f) s.TFirstMove = now;
         }
 
         // 0.25.0: a calm way out (let go, left behind, his captor gone) is over for us once he is on
@@ -274,7 +274,7 @@ namespace Mercy
             if (!s.QuickHandBack || s.ArmsUp || s.Progress > 0f || Kneel.Posing(s)) return false;
             float sep = s.HeldSet ? Perception.Flat(Me.Position, s.HeldAt) : 0f;
             float t = Time.time - (s.FleeSince > 0f ? s.FleeSince : s.PhaseSince);
-            bool walking = s.Moving && Me.Velocity.sqrMagnitude > 0.4f * 0.4f;
+            bool walking = s.Moving && UMath.SqrMagnitude(Me.Velocity) > 0.4f * 0.4f;
             if (walking && sep >= Settings.QuickHandBackDistance.Value) why = $"{sep:0} m from where he was held";
             else if (walking && sep >= 4f && !CaptorSeesMe(s)) why = $"out of his ex-captor's sight, {sep:0} m away";
             else if (t >= Settings.QuickHandBackSeconds.Value) why = $"{t:0.0} s on his way, {sep:0} m away";
@@ -310,14 +310,14 @@ namespace Mercy
         private void SteerTo(SurrenderState s, Vector3 dir, float speed = 360f)
         {
             dir.y = 0f;
-            if (dir.sqrMagnitude < 1e-4f) return;
+            if (UMath.SqrMagnitude(dir) < 1e-4f) return;
             if (Kneel.Posing(s))
             {
                 if (Kneel.LegsLocked(s) && !Kneel.PivotOpen(s)) return;   // KeepLookOnBody holds the look
                 dir = Kneel.PivotDir(s, dir);
-                speed = Mathf.Min(speed, PivotSpeed);
+                speed = UMath.Min(speed, PivotSpeed);
             }
-            BotOwner.Steering.LookToDirection(dir.normalized, speed);
+            BotOwner.Steering.LookToDirection(UMath.Normalized(dir), speed);
         }
 
         // 0.15.0, the twist at its source (verified, 0.16.9 MovementContext / MovementState):
@@ -338,8 +338,8 @@ namespace Mercy
             if (Kneel.Off(KneelPoseIsolate.LookAlign)) return;
             if (!Kneel.Active(s) || Kneel.PivotOpen(s)) return;
             Vector3 a = s.KneelAnchorFwd; a.y = 0f;
-            if (a.sqrMagnitude < 1e-4f) return;
-            BotOwner.Steering.LookToDirection(a.normalized, 360f);
+            if (UMath.SqrMagnitude(a) < 1e-4f) return;
+            BotOwner.Steering.LookToDirection(UMath.Normalized(a), 360f);
         }
 
         private static bool DueNow(SurrenderState s)
@@ -366,8 +366,8 @@ namespace Mercy
             // rest once the kneel pose is off him entirely (SteerTo).
             // 0.24.0: fighting back under fire: towards the shooter, not the captor.
             Vector3 at = s.FaceThreat ?? ThreatPos(s, s.Captor);
-            if (Kneel.Posing(s)) { SteerTo(s, at - Me.Position, PivotSpeed); return; }
-            Face(s, at + Vector3.up * 1.3f);
+            if (Kneel.Posing(s)) { SteerTo(s, UMath.Sub(at, Me.Position), PivotSpeed); return; }
+            Face(s, UMath.Add(at, UMath.Mul(UMath.Vector3Up, 1.3f)));
         }
 
         // ---- hands up ------------------------------------------------------------------
@@ -439,7 +439,7 @@ namespace Mercy
             // 0.21.0: not during the short blend back from a kneel either (Kneel.Posing): his legs
             // are still partly the kneel's there.
             bool facing = Settings.FaceCaptor.Value && captorAlive && !Kneel.Posing(s);
-            if (facing) AimAt(s, ThreatPos(s, captor) + Vector3.up * 1.6f);
+            if (facing) AimAt(s, UMath.Add(ThreatPos(s, captor), UMath.Mul(UMath.Vector3Up, 1.6f)));
             if (Facing.Look(s, BotOwner)) { }
             else if (Kneel.PreTurn(s, out Vector3 kneelDir)) BotOwner.Steering.LookToDirection(kneelDir, 360f);
             else if (facing) BotOwner.Steering.LookToPoint(s.FaceTarget);
@@ -556,7 +556,7 @@ namespace Mercy
 
             // What he can see of the captor (a clear line; beyond close range the game's own sight
             // of him). Out of sight, he only knows where he last saw him.
-            float dist = captorAlive ? Vector3.Distance(captor.Position, Me.Position) : float.MaxValue;
+            float dist = captorAlive ? UMath.Distance(captor.Position, Me.Position) : float.MaxValue;
             bool seen = captorAlive && Perception.Sees(Me, captor, dist);
             s.CaptorSeen = seen;
             // 0.15.0: in view = within what his eyes can reach from his planted body (kneeling).
@@ -586,20 +586,20 @@ namespace Mercy
             if (!captorAlive) gone = "captor is dead";
             else if (seen)
             {
-                if (inView || (captor.Position - s.CaptorLastSeen).sqrMagnitude > 1.5f * 1.5f) s.CaptorLastSeen = captor.Position;
+                if (inView || UMath.SqrMagnitude((UMath.Sub(captor.Position, s.CaptorLastSeen))) > 1.5f * 1.5f) s.CaptorLastSeen = captor.Position;
                 s.CaptorHiddenSince = -1f;
                 // Closing in on an unanswered surrender keeps it open a little longer.
                 if (!s.Accepted && dist <= s.OfferRef - 3f)
                 {
-                    if (s.OfferRef < float.MaxValue) s.OfferUntil = Mathf.Max(s.OfferUntil, now + 8f);
+                    if (s.OfferRef < float.MaxValue) s.OfferUntil = UMath.Max(s.OfferUntil, now + 8f);
                     s.OfferRef = dist;
                 }
                 if (dist < s.ClosestDist) s.ClosestDist = dist;
                 if (!s.Accepted && !captor.IsAI && dist <= Settings.AcknowledgeDistance.Value) s.Accept($"came within {dist:0} m");
                 // Leaving is walking away from where he was, not being far: a surrender made at
                 // 150 m is not cancelled for being at 150 m (0.9.0; the old rule was a flat 25 m).
-                float walkAway = Mathf.Max(Settings.LeaveDistance.Value, s.ClosestDist + Settings.WalkAwayMargin.Value);
-                if (staying || following) s.ClosestDist = Mathf.Min(s.ClosestDist, dist);
+                float walkAway = UMath.Max(Settings.LeaveDistance.Value, s.ClosestDist + Settings.WalkAwayMargin.Value);
+                if (staying || following) s.ClosestDist = UMath.Min(s.ClosestDist, dist);
                 else if (dist > walkAway) gone = $"captor walked away ({dist:0} m, closest {s.ClosestDist:0} m)";
             }
             else
@@ -608,7 +608,7 @@ namespace Mercy
                 // An unanswered surrender to a man he can't see (pinned behind cover, an unseen
                 // shooter) stands a little longer, so it can be seen; the offer timer still ends it.
                 float hiddenLimit = s.Accepted ? Settings.LeaveSeconds.Value : 2.5f * Settings.LeaveSeconds.Value;
-                if (following) hiddenLimit = Mathf.Max(hiddenLimit, FollowOutOfSight);
+                if (following) hiddenLimit = UMath.Max(hiddenLimit, FollowOutOfSight);
                 if (staying) { }
                 else if (now - s.CaptorHiddenSince > hiddenLimit) gone = $"captor out of sight {hiddenLimit:0} s";
             }
@@ -655,7 +655,7 @@ namespace Mercy
             if (covered && !captor.IsAI && !s.Accepted)
             {
                 if (s.CoveredSince < 0f) s.CoveredSince = now;
-                else if (now - s.CoveredSince >= Mathf.Max(0.8f, 2f * Settings.AimConfirm.Value)) s.Accept($"aims at him from {dist:0} m");
+                else if (now - s.CoveredSince >= UMath.Max(0.8f, 2f * Settings.AimConfirm.Value)) s.Accept($"aims at him from {dist:0} m");
             }
             else s.CoveredSince = -1f;
 
@@ -695,7 +695,7 @@ namespace Mercy
                 if (clear && strength > s.OpeningStrength)
                 {
                     float soon = now + s.NoticeDelay();
-                    s.DecideAt = s.DecideAt < 0f ? soon : Mathf.Min(s.DecideAt, soon);
+                    s.DecideAt = s.DecideAt < 0f ? soon : UMath.Min(s.DecideAt, soon);
                 }
                 s.OpeningKind = kind;
             }
@@ -718,17 +718,17 @@ namespace Mercy
             }
             float scramble = ScrambleQuality(s, ThreatPos(s, captor), ThreatEye(s, captor), out string scrambleWhy);
             int allies = Reactions.FreeAlliesNear(BotOwner, Me);
-            float nerveScale = Mathf.Lerp(0.3f, 1f, s.Nerve);
-            float squad = 1f + Settings.SquadBoost.Value * Mathf.Clamp01(allies / 2f);
+            float nerveScale = UMath.Lerp(0.3f, 1f, s.Nerve);
+            float squad = 1f + Settings.SquadBoost.Value * UMath.Clamp01(allies / 2f);
             float hurt = 1f - 0.5f * s.Injury;
             float closeK = CloseQuarters(s, captor, dist, out string closeWhy);
             float poseK = PostureFactor(s, out string poseWhy);
-            float fire = Mathf.Clamp01(Suppression.Decayed(SurrenderRegistry.HistoryOf(Me), now) / Mathf.Max(1f, Settings.SustainedFireEvents.Value));
+            float fire = UMath.Clamp01(Suppression.Decayed(SurrenderRegistry.HistoryOf(Me), now) / UMath.Max(1f, Settings.SustainedFireEvents.Value));
             float fireK = 1f - 0.4f * fire;
             float pickK = PickupWindow(s, captor, out string pickWhy);
             // 1.1.0: told to wait for you, he mostly does; treated with your meds, he trusts you more.
             float stayK = (s.Staying ? 0.5f : 1f) * (Medic.Trusts(s) ? 0.6f : 1f);
-            float chance = Mathf.Clamp01(Settings.BreakChance.Value * nerveScale * s.OpeningStrength *
+            float chance = UMath.Clamp01(Settings.BreakChance.Value * nerveScale * s.OpeningStrength *
                                          (1f + Settings.OpportunityBoost.Value * scramble) * squad * hurt * closeK * poseK * fireK * pickK * stayK);
             float roll = Dice.Value;
             bool acts = roll < chance;
@@ -752,7 +752,7 @@ namespace Mercy
             why = null;
             if (captor == null || !captor.IsAI || !CaptorLoot.Busy(captor, out string busy)) return 1f;
             bool armed = Arsenal.GunOnBody(Me) != null || Arsenal.HasMelee(Me);
-            float nature = Mathf.Lerp(0.8f, 1.3f, Mathf.InverseLerp(0.6f, 1.6f, s.Fight));
+            float nature = UMath.Lerp(0.8f, 1.3f, UMath.InverseLerp(0.6f, 1.6f, s.Fight));
             float k = (armed ? 1.6f : 0.8f) * nature;
             why = $"his captor {busy}, {(armed ? "a weapon still on him" : "nothing on him")}, fight x{nature:0.00}";
             return k;
@@ -765,7 +765,7 @@ namespace Mercy
         private float CloseQuarters(SurrenderState s, Player captor, float dist, out string why)
         {
             bool kept = Arsenal.GunOnBody(Me) != null || Arsenal.HasMelee(Me);
-            bool moving = captor != null && s.CaptorInView && captor.Velocity.sqrMagnitude > 0.5f * 0.5f;
+            bool moving = captor != null && s.CaptorInView && UMath.SqrMagnitude(captor.Velocity) > 0.5f * 0.5f;
             string mv = moving ? ", he's walking up" : "";
             if (dist <= 2.5f) { why = kept ? $"within a lunge, armed{mv}" : $"within a lunge, nothing on him{mv}"; return kept ? 1.3f : 0.75f; }
             if (dist <= 5f) { why = kept ? $"close, armed{mv}" : $"close{mv}"; return kept ? 1.1f : 0.9f; }
@@ -796,10 +796,10 @@ namespace Mercy
             // Saiga-12K is gone" logged before "gun on the ground +605 ms": checked mid-drop, believed
             // gone for good). Only once the game has thrown it (TThrown) and it has had a second to land.
             if (!s.GunNotHis && (s.TThrown < 0f || Time.realtimeSinceStartup - s.TThrown < 1f)) return;
-            if (!Perception.LineClear(Perception.Eye(Me), s.DropPosition + Vector3.up * 0.3f)) return;
+            if (!Perception.LineClear(Perception.Eye(Me), UMath.Add(s.DropPosition, UMath.Mul(UMath.Vector3Up, 0.3f)))) return;
             if (Arsenal.StillThere(s.DroppedWeapon, s.DropPosition)) return;
             s.GunGone = true;
-            bool you = captor != null && s.CaptorSeen && Vector3.Distance(captor.Position, s.DropPosition) < 3f;
+            bool you = captor != null && s.CaptorSeen && UMath.Distance(captor.Position, s.DropPosition) < 3f;
             // 0.19.0: "you" was printed for bot captors too.
             if (Settings.LogDecisions.Value)
                 MercyPlugin.Log.LogInfo($"{s.Name}: sees his {s.DroppedWeapon.ShortName.Localized()} is gone{(you ? (captor.IsAI ? $" ({Restraint.Name(captor)} took it)" : " (you took it)") : "")}");
@@ -807,7 +807,7 @@ namespace Mercy
             if (!s.LastCovered)
             {
                 float soon = Time.time + s.NoticeDelay();
-                s.DecideAt = s.DecideAt < 0f ? soon : Mathf.Min(s.DecideAt, soon);
+                s.DecideAt = s.DecideAt < 0f ? soon : UMath.Min(s.DecideAt, soon);
             }
         }
 
@@ -823,7 +823,7 @@ namespace Mercy
             if (!s.LastCovered)
             {
                 float soon = Time.time + s.NoticeDelay();
-                s.DecideAt = s.DecideAt < 0f ? soon : Mathf.Min(s.DecideAt, soon);
+                s.DecideAt = s.DecideAt < 0f ? soon : UMath.Min(s.DecideAt, soon);
             }
         }
 
@@ -849,7 +849,7 @@ namespace Mercy
         private void Abandonment(SurrenderState s, Player captor, bool seen, bool inView, float dist, float now)
         {
             if (s.LeftSince < 0f) { s.LeftSince = now; s.LeftEvidence = 0f; s.LeftDecideAt = -1f; s.LeftLastCheck = now; }
-            float dt = Mathf.Clamp(now - s.LeftLastCheck, 0f, 0.5f);
+            float dt = UMath.Clamp(now - s.LeftLastCheck, 0f, 0.5f);
             s.LeftLastCheck = now;
 
             // Someone else of them holding him at gunpoint: he stays put (and is not left).
@@ -866,7 +866,7 @@ namespace Mercy
                     MercyPlugin.Log.LogInfo($"{s.Name}: {who} still has a gun his way, but nobody has come for him in {now - s.IgnoredAt:0} s: stops waiting");
                 s.IgnoredWaitLogged = true;
                 covered = false;
-                s.LeftSince = Mathf.Min(s.LeftSince, now - IgnoredBound);   // decide now
+                s.LeftSince = UMath.Min(s.LeftSince, now - IgnoredBound);   // decide now
             }
             else if (covered)
             {
@@ -883,12 +883,12 @@ namespace Mercy
 
             string cue = null;
             float w;
-            Vector3 toMe = Me.Position - captor.Position; toMe.y = 0f;
+            Vector3 toMe = UMath.Sub(Me.Position, captor.Position); toMe.y = 0f;
             Vector3 v = captor.Velocity; v.y = 0f;
-            bool goingAway = v.sqrMagnitude > 0.4f * 0.4f && toMe.sqrMagnitude > 0.01f && Vector3.Dot(v, toMe) < 0f;
+            bool goingAway = UMath.SqrMagnitude(v) > 0.4f * 0.4f && UMath.SqrMagnitude(toMe) > 0.01f && UMath.Dot(v, toMe) < 0f;
             // Barely further than he has been: could be a step aside, not leaving (yet).
             float gained = dist - s.ClosestDist;
-            float sure = Mathf.Clamp01(Mathf.InverseLerp(0.5f, 3f, gained));
+            float sure = UMath.Clamp01(UMath.InverseLerp(0.5f, 3f, gained));
             if (seen && CaptorLoot.GatheringNear(captor, Me.Position, 6f, out string gear))
             {
                 // Seeing to gear by him: he'll be back. Not left; what was building up fades.
@@ -900,11 +900,11 @@ namespace Mercy
             else if (seen && inView)
             {
                 Vector3 look = captor.LookDirection; look.y = 0f;
-                float lookAway = toMe.sqrMagnitude > 0.01f && look.sqrMagnitude > 1e-4f ? Vector3.Angle(look, toMe) : 0f;
+                float lookAway = UMath.SqrMagnitude(toMe) > 0.01f && UMath.SqrMagnitude(look) > 1e-4f ? Vector3.Angle(look, toMe) : 0f;
                 string gunOff = Overwatch.Visibly(captor, Me, Settings.WatchAngle.Value);
                 bool further = gained > 3f;
-                if (goingAway && lookAway > 90f) { cue = "walks off with his back to him"; w = 2.4f * Mathf.Lerp(0.35f, 1f, sure); }
-                else if (goingAway) { cue = "walks away from him"; w = 1.5f * Mathf.Lerp(0.35f, 1f, sure); }
+                if (goingAway && lookAway > 90f) { cue = "walks off with his back to him"; w = 2.4f * UMath.Lerp(0.35f, 1f, sure); }
+                else if (goingAway) { cue = "walks away from him"; w = 1.5f * UMath.Lerp(0.35f, 1f, sure); }
                 else if (further && gunOff != null) { cue = $"stands off further than before, {gunOff}"; w = 0.8f; }
                 else if (gunOff != null && lookAway > 100f) { cue = "has turned away from him"; w = 0.4f; }
                 else w = -3f;   // he's on him: not left
@@ -912,7 +912,7 @@ namespace Mercy
             else if (seen)
             {
                 // Behind him (he faces away or kneels turned away): what he hears.
-                if (goingAway) { cue = "hears him walk off behind him"; w = 1.4f * Mathf.Lerp(0.35f, 1f, sure); }
+                if (goingAway) { cue = "hears him walk off behind him"; w = 1.4f * UMath.Lerp(0.35f, 1f, sure); }
                 else if (gained > 4f) { cue = "his steps behind him have gone off"; w = 0.9f; }
                 else w = 0f;   // still there behind him: assumed on him
             }
@@ -927,16 +927,16 @@ namespace Mercy
             // happens to point his way, but nobody giving orders); not while he walks up to him.
             if (s.Ignored)
             {
-                bool closing = seen && captor.Velocity.sqrMagnitude > 0.4f * 0.4f && toMe.sqrMagnitude > 0.01f && Vector3.Dot(captor.Velocity, toMe) > 0f && dist < s.ClosestDist + 0.5f;
+                bool closing = seen && UMath.SqrMagnitude(captor.Velocity) > 0.4f * 0.4f && UMath.SqrMagnitude(toMe) > 0.01f && UMath.Dot(captor.Velocity, toMe) > 0f && dist < s.ClosestDist + 0.5f;
                 float iw;
                 string icue;
                 if (closing) { iw = -1f; icue = null; }
                 else if (seen && inView && Overwatch.Visibly(captor, Me, Settings.WatchAngle.Value) == null) { iw = 0.5f; icue = "keeps looking his way but gives no orders"; }
                 else { iw = 2.2f; icue = "pays him no attention"; }
                 if (iw > w) { w = iw; cue = icue; }
-                else if (iw < 0f) { w = Mathf.Min(w, iw); cue = null; }
+                else if (iw < 0f) { w = UMath.Min(w, iw); cue = null; }
             }
-            s.LeftEvidence = Mathf.Clamp(s.LeftEvidence + w * dt, 0f, 10f);
+            s.LeftEvidence = UMath.Clamp(s.LeftEvidence + w * dt, 0f, 10f);
             if (cue != null)
             {
                 s.LeftWhy = cue;
@@ -948,7 +948,7 @@ namespace Mercy
             if (s.LeftDecideAt < 0f)
             {
                 if (s.LeftEvidence < LeftThreshold && !bound) return;
-                float assess = bound ? 0.3f : Mathf.Min(2.5f, Settings.Between(Settings.AbandonAssessMin, Settings.AbandonAssessMax) * Encounter.AssessFactor(s));
+                float assess = bound ? 0.3f : UMath.Min(2.5f, Settings.Between(Settings.AbandonAssessMin, Settings.AbandonAssessMax) * Encounter.AssessFactor(s));
                 s.LeftDecideAt = now + assess;
                 s.LeftCancelLogged = false;
                 s.TLeftNoticed = now;
@@ -975,7 +975,7 @@ namespace Mercy
             foreach (Player p in world.AllAlivePlayersList)
             {
                 if (p == null || p.IsAI || p == Me) continue;
-                if ((p.Position - Me.Position).sqrMagnitude > 25f * 25f) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(p.Position, Me.Position))) > 25f * 25f) continue;
                 if (Overwatch.Visibly(p, Me, Settings.WatchAngle.Value) != null) continue;
                 if (!Perception.LineClear(eye, Perception.Eye(p))) continue;
                 who = Restraint.Name(p);
@@ -997,7 +997,7 @@ namespace Mercy
                 Player o = e.Observer;
                 if (!e.Holds || o == captor || !Perception.Alive(o) || e.Squad) continue;   // squadmates: SquadCovers
                 if (s.Ignored && o.AIData?.BotOwner?.BotsGroup != null && o.AIData.BotOwner.BotsGroup == captor?.AIData?.BotOwner?.BotsGroup) continue;
-                if ((o.Position - Me.Position).sqrMagnitude > 25f * 25f) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(o.Position, Me.Position))) > 25f * 25f) continue;
                 if (!Presence.InView(s, Perception.Eye(o)) || !Perception.LineClear(eye, Perception.Eye(o))) continue;
                 if (Overwatch.Visibly(o, Me, Settings.WatchAngle.Value) != null) continue;
                 who = Restraint.Name(o);
@@ -1032,7 +1032,7 @@ namespace Mercy
                 return;
             }
             var options = new List<Choice>(3);
-            Add(options, log, "walk off", Mathf.Lerp(0.8f, 1.3f, Mathf.InverseLerp(0.6f, 1.6f, s.Flee)));
+            Add(options, log, "walk off", UMath.Lerp(0.8f, 1.3f, UMath.InverseLerp(0.6f, 1.6f, s.Flee)));
             bool far = !seen || dist > 20f;
             // His own gun: still where he believes it is, close, reachable, his captor well away from it.
             // 1.1.0 (Joel: prisoners left alone while you heal behind cover never took their guns): you out
@@ -1207,12 +1207,12 @@ namespace Mercy
         // 1.1.0 (Joel: no timer, the bot has the choice). His own gun once you're out of his sight is one
         // weighted choice against walking off (the LeftDecide weights): braver and more aggressive men
         // take it more often (average fight: nerve 0.2 about 7 in 10, nerve 0.9 about 8 in 10). Made once (OwnGunChoice).
-        internal static float OwnGunWeight(SurrenderState s) => 3f * Mathf.Max(0.4f, s.Fight) * (0.5f + s.Nerve);
+        internal static float OwnGunWeight(SurrenderState s) => 3f * UMath.Max(0.4f, s.Fight) * (0.5f + s.Nerve);
 
         internal static float OwnGunOdds(SurrenderState s)
         {
             float gun = OwnGunWeight(s);
-            float walk = Mathf.Lerp(0.8f, 1.3f, Mathf.InverseLerp(0.6f, 1.6f, s.Flee));
+            float walk = UMath.Lerp(0.8f, 1.3f, UMath.InverseLerp(0.6f, 1.6f, s.Flee));
             return gun / (gun + walk);
         }
 
@@ -1232,7 +1232,7 @@ namespace Mercy
         {
             if (!Settings.OwnGunWhenUnseen.Value || !s.CalmFlight || s.OwnGunChoice < 0) return false;
             Player c = s.Captor;
-            if (Perception.Alive(c) && Perception.Sees(Me, c, Vector3.Distance(Me.Position, c.Position))) return false;
+            if (Perception.Alive(c) && Perception.Sees(Me, c, UMath.Distance(Me.Position, c.Position))) return false;
             return ChooseOwnGun(s);
         }
 
@@ -1243,8 +1243,8 @@ namespace Mercy
             if (!Perception.Alive(captor)) return false;
             Vector3 eye = Perception.Eye(captor);
             if (Perception.Flat(captor.Position, gunAt) < 6f) { why = $"{Restraint.Name(captor)} is right by it"; return true; }
-            if ((captor.Position - gunAt).sqrMagnitude < 100f * 100f && Perception.LineClear(eye, gunAt + Vector3.up * 0.3f)) { why = $"{Restraint.Name(captor)} could see him at it"; return true; }
-            if (me != null && (captor.Position - me.Position).sqrMagnitude < 100f * 100f && Perception.LineClear(eye, Perception.Eye(me))) { why = $"{Restraint.Name(captor)} can see him"; return true; }
+            if (UMath.SqrMagnitude((UMath.Sub(captor.Position, gunAt))) < 100f * 100f && Perception.LineClear(eye, UMath.Add(gunAt, UMath.Mul(UMath.Vector3Up, 0.3f)))) { why = $"{Restraint.Name(captor)} could see him at it"; return true; }
+            if (me != null && UMath.SqrMagnitude((UMath.Sub(captor.Position, me.Position))) < 100f * 100f && Perception.LineClear(eye, Perception.Eye(me))) { why = $"{Restraint.Name(captor)} can see him"; return true; }
             return false;
         }
 
@@ -1284,7 +1284,7 @@ namespace Mercy
 
             if (gun == null) log.Append($"draw: {gunWhy}; ");
             else Add(options, log, "draw " + Arsenal.SlotName(gun),
-                Settings.DrawWeight.Value * Mathf.Max(0f, nerve - 0.25f) * s.Fight * (seen ? 0.5f : 1f));
+                Settings.DrawWeight.Value * UMath.Max(0f, nerve - 0.25f) * s.Fight * (seen ? 0.5f : 1f));
 
             float scramble = ScrambleQuality(s, threat, threatEye, out string scrambleWhy);
             float reach = EasyReach(s, out string reachWhy);
@@ -1413,30 +1413,30 @@ namespace Mercy
             if (!forced && Time.time < s.ScrambleCooldownUntil) { why = "stopped once, not again yet"; return 0f; }
             if (!forced && s.Skip.Contains(gun)) { why = "failed to get it before"; return 0f; }
             if (s.GunGone && !forced) { why = "he saw it's gone"; return 0f; }
-            float d = Vector3.Distance(Me.Position, s.DropPosition);
+            float d = UMath.Distance(Me.Position, s.DropPosition);
             float range = Settings.ScrambleRange.Value;
             if (d > range) { why = $"{d:0} m away, over {range:0} m"; return 0f; }
             if (ClaimedByOther(s, gun)) { why = "another held bot is going for it"; return 0f; }
             if (forced && !Arsenal.StillThere(gun, s.DropPosition)) { why = "it's gone"; return 0f; }
             if (!DropReachable(s)) { why = "no path to it"; return 0f; }
 
-            float fromCaptor = Vector3.Distance(captorPos, s.DropPosition);
-            float exposure = 1f - Mathf.Clamp01(fromCaptor / Settings.ExposureDistance.Value);
-            if (!Perception.LineClear(captorEye, s.DropPosition + Vector3.up * 0.3f)) exposure *= 0.5f;
+            float fromCaptor = UMath.Distance(captorPos, s.DropPosition);
+            float exposure = 1f - UMath.Clamp01(fromCaptor / Settings.ExposureDistance.Value);
+            if (!Perception.LineClear(captorEye, UMath.Add(s.DropPosition, UMath.Mul(UMath.Vector3Up, 0.3f)))) exposure *= 0.5f;
             // Another of them standing over it (a squadmate who holds fire at him and can see
             // the spot from close by) makes the grab as exposed as the captor being near it.
             string watcher = null;
-            if (WatchedBySquad(s, out string wName)) { exposure = Mathf.Max(exposure, 0.6f); watcher = wName; }
+            if (WatchedBySquad(s, out string wName)) { exposure = UMath.Max(exposure, 0.6f); watcher = wName; }
             float proximity = 1f - d / range;
             why = $"{d:0.0} m from him, you {fromCaptor:0.0} m from it{(watcher != null ? $", {watcher} watches it" : "")}";
-            return Mathf.Clamp01(Mathf.Sqrt(proximity) * (1f - 0.7f * exposure));
+            return UMath.Clamp01(UMath.Sqrt(proximity) * (1f - 0.7f * exposure));
         }
 
         private float EasyReach(SurrenderState s, out string why)
         {
             why = "";
             if (s.DroppedWeapon == null) return 1f;
-            float d = Vector3.Distance(Me.Position, s.DropPosition);
+            float d = UMath.Distance(Me.Position, s.DropPosition);
             if (d <= 3f) { why = " (within reach)"; return 2.5f; }
             if (d <= 5f) { why = " (close)"; return 1.6f; }
             return 1f;
@@ -1449,13 +1449,13 @@ namespace Mercy
             who = null;
             var map = Restraint.EntriesFor(Me);
             if (map == null || map.Count == 0) return false;
-            Vector3 spot = s.DropPosition + Vector3.up * 0.3f;
+            Vector3 spot = UMath.Add(s.DropPosition, UMath.Mul(UMath.Vector3Up, 0.3f));
             int tries = 0;
             foreach (var kv in map)
             {
                 Player o = kv.Key;
                 if (o == null || o == s.Captor || !Perception.Alive(o) || !kv.Value.Holds) continue;
-                if ((o.Position - s.DropPosition).sqrMagnitude > 25f * 25f) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(o.Position, s.DropPosition))) > 25f * 25f) continue;
                 if (++tries > 3) break;
                 if (!Perception.LineClear(Perception.Eye(o), spot)) continue;
                 who = Restraint.Name(o);
@@ -1469,7 +1469,7 @@ namespace Mercy
         private bool DropReachable(SurrenderState s)
         {
             Vector3 here = Me.Position;
-            if (Time.time - s.DropReachableAt < 3f && (here - s.DropReachableFrom).sqrMagnitude < 0.25f) return s.DropReachable;
+            if (Time.time - s.DropReachableAt < 3f && UMath.SqrMagnitude((UMath.Sub(here, s.DropReachableFrom))) < 0.25f) return s.DropReachable;
             s.DropReachable = Perception.Reachable(here, s.DropPosition);
             s.DropReachableAt = Time.time;
             s.DropReachableFrom = here;
@@ -1525,7 +1525,7 @@ namespace Mercy
             if (gun != null) log.Append("knife: has a gun to draw; ");
             else if (!Arsenal.HasMelee(Me)) log.Append("knife: none; ");
             else if (dist > Settings.KnifeRange.Value) log.Append($"knife: you're beyond {Settings.KnifeRange.Value:0} m; ");
-            else Add(options, log, "knife", Settings.KnifeWeight.Value * (0.2f + nerve) * fight * (1f - 0.5f * s.Injury) * Mathf.Lerp(legs, 1f, 0.5f) * onFoot * (lunge ? 1.5f : 1f));
+            else Add(options, log, "knife", Settings.KnifeWeight.Value * (0.2f + nerve) * fight * (1f - 0.5f * s.Injury) * UMath.Lerp(legs, 1f, 0.5f) * onFoot * (lunge ? 1.5f : 1f));
 
             // 0.14.0: a gun within easy reach is the strong choice (x2.5 within 3 m, x1.6 within
             // 5 m); on his knees it costs little more than standing when it lies right by him.
@@ -1536,9 +1536,9 @@ namespace Mercy
 
             if (dist < Settings.EscapeMinDistance.Value) log.Append($"run: you're within {Settings.EscapeMinDistance.Value:0} m; ");
             else if (!Perception.RetreatPoint(Me, ThreatPos(s, captor), Settings.RetreatDistance.Value, false, out _, anyOnly: true, maxSolves: 4)) log.Append("run: no way out; ");
-            else Add(options, log, "run", Settings.EscapeWeight.Value * Mathf.Max(0.1f, 1.3f - nerve) * flee * legs * onFoot);
+            else Add(options, log, "run", Settings.EscapeWeight.Value * UMath.Max(0.1f, 1.3f - nerve) * flee * legs * onFoot);
 
-            Vector3 hidePoint = Vector3.zero;
+            Vector3 hidePoint = UMath.Vector3Zero;
             if (dist < Settings.EscapeMinDistance.Value * 0.5f) log.Append("hide: you're right there; ");
             // 0.31.0: only "is there one" here (first hidden, reachable spot); the full cover search
             // (up to PathCandidates path solves) runs in Hiding on a frame with heavy budget. It cost
@@ -1597,7 +1597,7 @@ namespace Mercy
         // AI. A pick-up transaction under way is never cut (it finishes; then the draw and his AI).
         private void UnderFire(SurrenderState s)
         {
-            Vector3 threat = s.FireFromKnown ? s.FireFrom : Me.Position + Me.LookDirection * 15f;
+            Vector3 threat = s.FireFromKnown ? s.FireFrom : UMath.Add(Me.Position, UMath.Mul(Me.LookDirection, 15f));
             switch (s.Phase)
             {
                 case Phase.HandsUp:
@@ -1611,7 +1611,7 @@ namespace Mercy
                     {
                         if (Settings.LogFireBreak.Value) MercyPlugin.Log.LogInfo($"{s.Name}: fire while going for his gun: keeps going ({exposed})");
                         s.FireRecover = true;
-                        s.FireRecoverUntil = Mathf.Max(s.FireRecoverUntil, Time.time + 1.2f + Vector3.Distance(Me.Position, s.TargetPoint) / 3.5f);
+                        s.FireRecoverUntil = UMath.Max(s.FireRecoverUntil, Time.time + 1.2f + UMath.Distance(Me.Position, s.TargetPoint) / 3.5f);
                         s.ThreatAt = threat;
                         return;
                     }
@@ -1660,7 +1660,7 @@ namespace Mercy
             bool kneeling = Kneel.Active(s) && s.KneelT > 0.5f;
             var options = new List<Choice>(3);
             var log = new StringBuilder($"{s.Name} under fire ({(s.FireHit ? "hit" : "near miss")}{(s.FireBy != null ? $" from {Restraint.Name(s.FireBy)}" : "")}, " +
-                                        $"{Vector3.Distance(Me.Position, threat):0} m{(s.FireFromKnown ? "" : ", direction unknown")}; nerve {nerve:0.00}" +
+                                        $"{UMath.Distance(Me.Position, threat):0} m{(s.FireFromKnown ? "" : ", direction unknown")}; nerve {nerve:0.00}" +
                                         $"{(string.IsNullOrEmpty(s.Personality) ? "" : ", " + s.Personality)}{(kneeling ? ", on his knees" : "")}): ");
 
             Add(options, log, "cover", Settings.EscapeWeight.Value * 1.5f * s.Flee * (1.3f - 0.3f * nerve) * (s.FireHit ? 1.3f : 1f));
@@ -1686,7 +1686,7 @@ namespace Mercy
                 s.RecoverTries++;
                 StartScramble(s, ThreatPos(s, s.Captor), $"under fire, {qWhy}");
                 s.FireRecover = true;
-                s.FireRecoverUntil = now + 1.2f + Vector3.Distance(Me.Position, s.DropPosition) / 3.5f;
+                s.FireRecoverUntil = now + 1.2f + UMath.Distance(Me.Position, s.DropPosition) / 3.5f;
                 return;
             }
             TakeCoverFromFire(s, threat, c.Name != null && c.Name.StartsWith("draw") ? "couldn't draw (the game refused): cover from the fire" : "gets to cover from the fire");
@@ -1704,15 +1704,15 @@ namespace Mercy
             if (s.GunGone) { why = "he saw it's gone"; return 0f; }
             if (s.Skip.Contains(gun)) { why = "failed to get it before"; return 0f; }
             if (s.RecoverTries >= 2) { why = "tried twice already"; return 0f; }
-            float d = Vector3.Distance(Me.Position, s.DropPosition);
+            float d = UMath.Distance(Me.Position, s.DropPosition);
             if (d > range) { why = $"{d:0} m away, over {range:0} m under fire"; return 0f; }
             if (ClaimedByOther(s, gun)) { why = "another held bot is going for it"; return 0f; }
             if (!Arsenal.StillThere(gun, s.DropPosition)) { why = "it isn't lying there any more"; return 0f; }
             if (!DropReachable(s)) { why = "no path to it"; return 0f; }
             bool exposed = RecoveryExposed(s, threat, out string ex);
-            float k = Mathf.Sqrt(1f - d / range) * (exposed ? 0.35f : 1f);
+            float k = UMath.Sqrt(1f - d / range) * (exposed ? 0.35f : 1f);
             why = $"{d:0.0} m from him, {ex}";
-            return Mathf.Clamp01(k);
+            return UMath.Clamp01(k);
         }
 
         // Exposed: the spot is in the shooter's view, or it lies out towards him (within 50 deg of
@@ -1720,10 +1720,10 @@ namespace Mercy
         private bool RecoveryExposed(SurrenderState s, Vector3 threat, out string why)
         {
             Vector3 spot = s.TargetWeapon != null ? s.TargetPoint : s.DropPosition;
-            Vector3 toGun = spot - Me.Position; toGun.y = 0f;
-            Vector3 toFire = threat - Me.Position; toFire.y = 0f;
-            bool towards = toGun.magnitude > 2f && toFire.sqrMagnitude > 1f && Vector3.Angle(toGun, toFire) < 50f;
-            bool seen = s.FireFromKnown && Perception.LineClear(threat + Vector3.up * 1.5f, spot + Vector3.up * 0.4f);
+            Vector3 toGun = UMath.Sub(spot, Me.Position); toGun.y = 0f;
+            Vector3 toFire = UMath.Sub(threat, Me.Position); toFire.y = 0f;
+            bool towards = UMath.Magnitude(toGun) > 2f && UMath.SqrMagnitude(toFire) > 1f && Vector3.Angle(toGun, toFire) < 50f;
+            bool seen = s.FireFromKnown && Perception.LineClear(UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f)), UMath.Add(spot, UMath.Mul(UMath.Vector3Up, 0.4f)));
             why = towards ? "out towards the fire" : seen ? "in the shooter's view" : "out of the line of fire";
             return towards || seen;
         }
@@ -1744,12 +1744,12 @@ namespace Mercy
             s.DefendWeighedUntil = now + 2f;
             EquipmentSlot? gun = Arsenal.UsableGun(Me, out string gunWhy);
             bool busy = s.DropPending || s.HandsPending || s.DrawPending || !Arsenal.HandsEmpty(Me) || Kneel.LegsLocked(s);
-            float d = Vector3.Distance(Me.Position, threat);
+            float d = UMath.Distance(Me.Position, threat);
             var log = new StringBuilder($"{s.Name} under fire while {s.Phase} ({(s.FireHit ? "hit" : "near miss")}{(s.FireBy != null ? $" from {Restraint.Name(s.FireBy)}" : "")}, {d:0} m{(s.FireFromKnown ? "" : ", direction unknown")}): ");
             if (gun == null) { if (Settings.LogFireBreak.Value || Settings.LogEscape.Value) MercyPlugin.Log.LogInfo(log.Append($"fight back: {gunWhy}; -> cover").ToString()); return false; }
             if (busy) { if (Settings.LogFireBreak.Value || Settings.LogEscape.Value) MercyPlugin.Log.LogInfo(log.Append($"fight back: hands or legs busy ({Arsenal.DescribeHands(Me)}); -> cover").ToString()); return false; }
-            bool exposed = s.FireFromKnown && Perception.LineClear(threat + Vector3.up * 1.5f, Perception.Chest(Me));
-            float close = Mathf.Lerp(1.6f, 0.5f, Mathf.InverseLerp(8f, 60f, d));
+            bool exposed = s.FireFromKnown && Perception.LineClear(UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f)), Perception.Chest(Me));
+            float close = UMath.Lerp(1.6f, 0.5f, UMath.InverseLerp(8f, 60f, d));
             float fight = Settings.DrawWeight.Value * (0.4f + s.Nerve) * s.Fight * close * (s.FireHit ? 1.5f : 1f) * (exposed ? 1.3f : 0.8f) * (1f - 0.4f * s.Injury);
             float cover = Settings.EscapeWeight.Value * 1.2f * s.Flee * (1.3f - 0.3f * s.Nerve) * (exposed ? 0.8f : 1.2f);
             var options = new List<Choice>(2);
@@ -1814,7 +1814,7 @@ namespace Mercy
             if (!rising && now - s.KneelFreedAt > FirstStepWindow) { s.KneelEscape = false; return false; }
             Player captor = s.Captor;
             if (!Perception.Alive(captor)) { s.KneelEscape = false; return false; }
-            float dist = Vector3.Distance(captor.Position, Me.Position);
+            float dist = UMath.Distance(captor.Position, Me.Position);
             bool seen = Perception.Sees(Me, captor, dist);
             // A debug opening ignores your aim until it ends, here as everywhere.
             // 0.15.0: only a captor he can see aiming makes him reconsider (one behind him, unseen,
@@ -1831,7 +1831,7 @@ namespace Mercy
             if (now < s.KneelEscapeNotice) return false;
             s.KneelEscape = false;   // decided: once per attempt
 
-            float p = rising ? Mathf.Clamp01(1f - s.KneelT / Mathf.Max(0.05f, s.KneelEscapeT)) : 1f;
+            float p = rising ? UMath.Clamp01(1f - s.KneelT / UMath.Max(0.05f, s.KneelEscapeT)) : 1f;
             float nerve = s.Nerve;
             float timid = Presence.Timid(s.Personality);
             string kind = s.KneelEscapeKind ?? "run";
@@ -1886,7 +1886,7 @@ namespace Mercy
             s.OpenSince = -1f;
             s.DecideAt = -1f;
             s.LeaveAt = -1f;
-            s.ComplyUntil = now + Mathf.Max(4f, Settings.OrderCompliance.Value) * Dice.Range(0.8f, 1.2f);
+            s.ComplyUntil = now + UMath.Max(4f, Settings.OrderCompliance.Value) * Dice.Range(0.8f, 1.2f);
             Kneel.Recomply(s, backDown, freeze, backDown ? "gave up the escape" : "gave up the escape, stands");
             Voice.Reply(s, VoiceEvent.Plead);
             return true;
@@ -1909,7 +1909,7 @@ namespace Mercy
 
         private static void Add(List<Choice> options, StringBuilder log, string name, float score)
         {
-            score = Mathf.Max(0f, score);
+            score = UMath.Max(0f, score);
             log.Append($"{name} {score:0.00}; ");
             if (score > 0f) options.Add(new Choice { Name = name, Score = score });
         }
@@ -1971,19 +1971,19 @@ namespace Mercy
             s.CaptorSeen && Perception.Alive(c) ? c.Position : s.CaptorLastSeen;
 
         private static Vector3 ThreatEye(SurrenderState s, Player c) =>
-            s.CaptorSeen && Perception.Alive(c) ? Perception.Eye(c) : s.CaptorLastSeen + Vector3.up * 1.5f;
+            s.CaptorSeen && Perception.Alive(c) ? Perception.Eye(c) : UMath.Add(s.CaptorLastSeen, UMath.Mul(UMath.Vector3Up, 1.5f));
 
         // 1.1.0: out of his sight this long while following before he counts you gone (not 6 s).
         private const float FollowOutOfSight = 20f;
 
         private void Follow(SurrenderState s, Player captor)
         {
-            Vector3 to = captor.Position - Me.Position;
+            Vector3 to = UMath.Sub(captor.Position, Me.Position);
             to.y = 0f;
-            float d = to.magnitude;
+            float d = UMath.Magnitude(to);
             float want = Settings.FollowDistance.Value;
             // 1.1.0: fallen behind (you ran): he runs to catch up, back to a walk once close.
-            bool catchUp = s.FollowCatchUp ? d > want + 2f : d > Mathf.Max(Settings.FollowCatchUp.Value, want + 3f);
+            bool catchUp = s.FollowCatchUp ? d > want + 2f : d > UMath.Max(Settings.FollowCatchUp.Value, want + 3f);
             if (catchUp != s.FollowCatchUp)
             {
                 s.FollowCatchUp = catchUp;
@@ -1995,7 +1995,7 @@ namespace Mercy
                 Hold(Settings.Stance.Value);
                 return;
             }
-            Vector3 point = captor.Position - to.normalized * want;
+            Vector3 point = UMath.Sub(captor.Position, UMath.Mul(UMath.Normalized(to), want));
             // No path (MoveTo false): stand and try again in a second, never a path solve per frame.
             if (Time.time < s.FollowRetryAt) { Hold(Settings.Stance.Value); return; }
             if (!MoveTo(s, point, sprint: s.FollowCatchUp))
@@ -2136,10 +2136,10 @@ namespace Mercy
                 Player c = s.Captor;
                 // 0.24.0: also where the captor he sees is walking to (his heading over the look-ahead):
                 // a man leaving the same way as his ex-captor, or beside him, takes another way.
-                if (Perception.Alive(c) && Perception.Sees(Me, c, Vector3.Distance(Me.Position, c.Position)))
+                if (Perception.Alive(c) && Perception.Sees(Me, c, UMath.Distance(Me.Position, c.Position)))
                 {
                     Vector3 ahead = Escape.Ahead(c);
-                    float near = Mathf.Min(Perception.Flat(c.Position, s.TargetPoint), Perception.Flat(ahead, s.TargetPoint));
+                    float near = UMath.Min(Perception.Flat(c.Position, s.TargetPoint), Perception.Flat(ahead, s.TargetPoint));
                     float beside = Perception.Flat(c.Position, Me.Position);
                     bool sameWay = Escape.SameWay(Me, c, s.TargetPoint);
                     if ((near < 10f || (sameWay && beside < 15f)) && Perception.TakeHeavy())
@@ -2162,16 +2162,16 @@ namespace Mercy
             float radius = Settings.FleeDistance.Value;
             // Only what he perceives: the captor where he sees him now (and how he is moving), else
             // where he last saw him (standing still, as far as he knows).
-            bool sees = Perception.Alive(s.Captor) && Perception.Sees(Me, s.Captor, Vector3.Distance(Me.Position, s.Captor.Position));
+            bool sees = Perception.Alive(s.Captor) && Perception.Sees(Me, s.Captor, UMath.Distance(Me.Position, s.Captor.Position));
             if (sees) { s.CaptorLastSeen = s.Captor.Position; s.CaptorLastVel = Escape.FlatVelocity(s.Captor); }
             Vector3 threat = s.CaptorLastSeen;
-            Vector3 vel = sees ? s.CaptorLastVel : Vector3.zero;
+            Vector3 vel = sees ? s.CaptorLastVel : UMath.Vector3Zero;
             if (Perception.FleePoint(Me, threat, s.HeldAt, radius, out s.TargetPoint, out bool leg, out string why, vel))
             {
                 if (Settings.LogDecisions.Value || Settings.LogEscape.Value)
                     MercyPlugin.Log.LogInfo($"{s.Name}: {(s.CalmFlight ? "walks off" : "flees")} to a spot {Perception.Flat(s.TargetPoint, Me.Position):0} m away, {Perception.Flat(s.TargetPoint, s.HeldAt):0} m from where he was held " +
                         $"({(leg ? $"a leg through cover {s.FleeLegs + 1}: no way straight out of {radius:0} m" : $"out of the {radius:0} m area")}; {Perception.Flat(s.TargetPoint, threat):0} m from the threat{(sees ? "" : " (last seen there)")}, " +
-                        $"{(Perception.LineClear(threat + Vector3.up * 1.5f, s.TargetPoint + Vector3.up * 1.2f) ? "in its sight" : "hidden from it")}; {why})");
+                        $"{(Perception.LineClear(UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f)), UMath.Add(s.TargetPoint, UMath.Mul(UMath.Vector3Up, 1.2f))) ? "in its sight" : "hidden from it")}; {why})");
                 return true;
             }
             if (Settings.LogDecisions.Value || Settings.LogEscape.Value) MercyPlugin.Log.LogInfo($"{s.Name}: {why}");
@@ -2194,7 +2194,7 @@ namespace Mercy
             Vector3 threat = ThreatPos(s, s.Captor);
             float fromThreat = Perception.Flat(Me.Position, threat);
             bool unseen = !Perception.CanSee(Me, threat) && !CaptorSeesMe(s);
-            bool hidden = unseen && sep >= Mathf.Max(12f, radius * 0.6f) && fromThreat >= radius * 0.5f;
+            bool hidden = unseen && sep >= UMath.Max(12f, radius * 0.6f) && fromThreat >= radius * 0.5f;
             bool clear = sep >= radius && fromThreat >= radius * 0.75f && unseen;
             if (!clear && !hidden && s.FleeLegs < 3)
             {
@@ -2301,7 +2301,7 @@ namespace Mercy
             }
 
             // Under fire: cover first, no fetching.
-            if (FireBreak.Blocks(Me) && s.ThreatAt != Vector3.zero)
+            if (FireBreak.Blocks(Me) && UMath.Neq(s.ThreatAt, UMath.Vector3Zero))
             {
                 Escape.LogRefusal(s, "any gun", "under fire: cover before a gun");
                 TakeCoverFromFire(s, s.ThreatAt, "under fire after getting away: cover before a gun");
@@ -2310,14 +2310,14 @@ namespace Mercy
 
             // 0.17.0: fled from captivity: no going back into that area for a gun until the commitment
             // runs out (no escape, linger, recapture loop). Weapons he carries stay options (above).
-            float lockUntil = Mathf.Max(s.FleeLockUntil, s.HeldSet && s.FleeSince > 0f ? s.FleeSince + Settings.EscapeMemory.Value : 0f);
+            float lockUntil = UMath.Max(s.FleeLockUntil, s.HeldSet && s.FleeSince > 0f ? s.FleeSince + Settings.EscapeMemory.Value : 0f);
             // 0.30.1: only an escape makes the capture area off limits. Let go, left behind or ignored
             // (CalmFlight), the captor chose to leave him; guns near where he last saw his captor are
             // still refused below (AvoidRadius / ScavengeAvoid).
             // Also (Joel's keep-away rule, 2026-11-21): the capture area only counts while his ex-captor was
             // last seen near it; the 0.30.1 Lighthouse log had a Scav refuse his Saiga "where he was held"
             // with his captor 168 m away.
-            float area = Mathf.Max(Settings.FleeDistance.Value, Settings.KeepAwayRadius.Value);
+            float area = UMath.Max(Settings.FleeDistance.Value, Settings.KeepAwayRadius.Value);
             bool captorNearArea = s.HeldSet && Perception.Flat(s.CaptorLastSeen, s.HeldAt) < area;
             bool committed = s.HeldSet && Time.time < lockUntil && !s.CalmFlight && captorNearArea;
             bool ownInArea = committed && s.DroppedWeapon != null && Perception.Flat(s.DropPosition, s.HeldAt) < area;
@@ -2336,7 +2336,7 @@ namespace Mercy
                 else if (s.Skip.Contains(s.DroppedWeapon)) refuse = "failed to get it before";
                 else if (s.GunGone) refuse = "he saw it's gone";
                 else if (unseenChance && OwnGunWatchedBy(s.Captor, Me, s.DropPosition, out string watched)) refuse = watched;
-                else if (!unseenChance && Vector3.Distance(s.DropPosition, s.CaptorLastSeen) <= Settings.AvoidRadius.Value) refuse = $"{Vector3.Distance(s.DropPosition, s.CaptorLastSeen):0} m from where he last saw his captor";
+                else if (!unseenChance && UMath.Distance(s.DropPosition, s.CaptorLastSeen) <= Settings.AvoidRadius.Value) refuse = $"{UMath.Distance(s.DropPosition, s.CaptorLastSeen):0} m from where he last saw his captor";
                 else if (!Perception.PathTo(Me.Position, s.DropPosition, out Vector3[] gunPath, out string noPath)) refuse = $"no route ({noPath})";
                 else if (!unseenChance && Perception.RoutePassesNear(gunPath, s.CaptorLastSeen, 8f)) refuse = "the way there passes where he last saw his captor";
                 if (refuse != null) Escape.LogRefusal(s, $"{His(s)} {s.DroppedWeapon.ShortName.Localized()}", refuse);
@@ -2373,7 +2373,7 @@ namespace Mercy
                         s.TargetWeapon = found;
                         s.TargetPoint = at;
                         s.RecoverTries++;
-                        s.SetPhase(Phase.Recovering, $"going for {found.ShortName.Localized()} {Vector3.Distance(at, Me.Position):0} m away");
+                        s.SetPhase(Phase.Recovering, $"going for {found.ShortName.Localized()} {UMath.Distance(at, Me.Position):0} m away");
                         return;
                     }
                     Escape.LogRefusal(s, found.ShortName.Localized(), fw != null ? $"no route ({fw})" : "the way there passes where he last saw his captor");
@@ -2403,7 +2403,7 @@ namespace Mercy
         {
             // 0.14.0: going for a gun is never a stroll: he hurries unless it is right there
             // (a scramble always sprints; the walk back after regrouping used to walk).
-            bool hurry = s.Scrambling || (s.TargetPoint - Me.Position).sqrMagnitude > 3f * 3f;
+            bool hurry = s.Scrambling || UMath.SqrMagnitude((UMath.Sub(s.TargetPoint, Me.Position))) > 3f * 3f;
             if (!MoveTo(s, s.TargetPoint, sprint: hurry))
             {
                 if (s.Scrambling) FailScramble(s, "no path to it");
@@ -2464,7 +2464,7 @@ namespace Mercy
         // 0.31.4: why a walk to a gun failed, for the log: how far he still is, and his hands (Карлуша, 0.31.3
         // Customs raid: "took too long" 2 m from the gun with no word on why).
         private string GunWhere(SurrenderState s) =>
-            $"{Perception.Flat(Me.Position, s.TargetPoint):0.0} m from it, {Mathf.Abs(Me.Position.y - s.TargetPoint.y):0.0} m height, hands {Arsenal.DescribeHands(Me)}";
+            $"{Perception.Flat(Me.Position, s.TargetPoint):0.0} m from it, {UMath.Abs(Me.Position.y - s.TargetPoint.y):0.0} m height, hands {Arsenal.DescribeHands(Me)}";
 
         private void AfterPickUp(Item weapon, bool ok)
         {
@@ -2506,7 +2506,7 @@ namespace Mercy
             foreach (Player p in world.AllAlivePlayersList)
             {
                 if (p == null || p.IsAI) continue;
-                float d = Vector3.Distance(p.Position, point);
+                float d = UMath.Distance(p.Position, point);
                 if (d > radius || !Perception.LineClear(eye, Perception.Eye(p))) continue;
                 distance = d;
                 return true;
@@ -2568,7 +2568,7 @@ namespace Mercy
             if (s.HideFromFire) return;
             float speed = s.LegsBad ? 1.6f : s.HideUrgent ? 4f : 2.8f;
             float need = Perception.Flat(Me.Position, s.TargetPoint) * 1.4f / speed + 3f;
-            s.HideUntil = Time.time + Mathf.Clamp(need, Settings.FireCoverSeconds.Value, 25f);
+            s.HideUntil = Time.time + UMath.Clamp(need, Settings.FireCoverSeconds.Value, 25f);
         }
 
         private void Hiding(SurrenderState s, bool check)
@@ -2590,7 +2590,7 @@ namespace Mercy
                 s.HideMoving = true;
                 SetHideTime(s);
                 if (Settings.LogDecisions.Value || (s.HideFromFire && Settings.LogFireBreak.Value))
-                    MercyPlugin.Log.LogInfo($"{s.Name}: cover {Vector3.Distance(Me.Position, s.TargetPoint):0} m away, hidden from {(s.HideFromFire ? "the fire" : Restraint.Name(s.Captor))}");
+                    MercyPlugin.Log.LogInfo($"{s.Name}: cover {UMath.Distance(Me.Position, s.TargetPoint):0} m away, hidden from {(s.HideFromFire ? "the fire" : Restraint.Name(s.Captor))}");
             }
             if (!s.HideMoving)
             {
@@ -2642,7 +2642,7 @@ namespace Mercy
             foreach (Player p in world.AllAlivePlayersList)
             {
                 if (p == null || p.IsAI) continue;
-                if ((p.Position - Me.Position).sqrMagnitude > range * range) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(p.Position, Me.Position))) > range * range) continue;
                 if (!Perception.Covering(p, Me, Settings.AimTolerance.Value)) continue;
                 aiming = p;
                 break;
@@ -2651,14 +2651,14 @@ namespace Mercy
             if (aiming == null) { s.AimedBy = null; return false; }
             if (s.AimedBy != aiming) { s.AimedBy = aiming; s.AimedSince = Time.time; }
             // Mid-scramble he's committed: it takes a steadier aim (hysteresis) to stop him.
-            float confirm = s.Scrambling ? Mathf.Max(0.8f, Settings.AimConfirm.Value * 2f) : Settings.AimConfirm.Value;
-            confirm *= Mathf.Clamp(s.Reaction / 0.6f, 0.6f, 1.5f);   // his own reaction time
+            float confirm = s.Scrambling ? UMath.Max(0.8f, Settings.AimConfirm.Value * 2f) : Settings.AimConfirm.Value;
+            confirm *= UMath.Clamp(s.Reaction / 0.6f, 0.6f, 1.5f);   // his own reaction time
             if (Time.time - s.AimedSince < confirm) return false;
 
             s.AimedBy = null;
             if (Arsenal.GunOnBody(Me) != null)
             {
-                float chance = Mathf.Clamp01(Settings.RecaptureResistance.Value * s.Nerve);
+                float chance = UMath.Clamp01(Settings.RecaptureResistance.Value * s.Nerve);
                 float roll = Dice.Value;
                 if (roll < chance && Arsenal.Draw(s, BotOwner, false))
                 {
@@ -2698,7 +2698,7 @@ namespace Mercy
         private void SetPose(float pose)
         {
             pose = Kneel.Pose(_s, pose);   // the game's crouch stays on while he kneels or rises
-            if (Mathf.Abs(pose - _pose) < 0.01f) return;
+            if (UMath.Abs(pose - _pose) < 0.01f) return;
             _pose = pose;
             BotOwner.SetPose(pose);
         }
@@ -2710,9 +2710,9 @@ namespace Mercy
         private void AimAt(SurrenderState s, Vector3 point)
         {
             Vector3 me = Me.Position;
-            Vector3 want = point - me; want.y = 0f;
-            Vector3 have = s.FaceTarget - me; have.y = 0f;
-            if (!s.FaceSet || have.sqrMagnitude < 0.01f || Vector3.Angle(have, want) > Settings.FaceHysteresis.Value)
+            Vector3 want = UMath.Sub(point, me); want.y = 0f;
+            Vector3 have = UMath.Sub(s.FaceTarget, me); have.y = 0f;
+            if (!s.FaceSet || UMath.SqrMagnitude(have) < 0.01f || Vector3.Angle(have, want) > Settings.FaceHysteresis.Value)
             {
                 s.FaceTarget = point;
                 s.FaceSet = true;
@@ -2722,9 +2722,9 @@ namespace Mercy
         private void Face(SurrenderState s, Vector3 point)
         {
             Vector3 me = Me.Position;
-            Vector3 want = point - me; want.y = 0f;
-            Vector3 have = s.FaceTarget - me; have.y = 0f;
-            if (!s.FaceSet || have.sqrMagnitude < 0.01f || Vector3.Angle(have, want) > Settings.FaceHysteresis.Value)
+            Vector3 want = UMath.Sub(point, me); want.y = 0f;
+            Vector3 have = UMath.Sub(s.FaceTarget, me); have.y = 0f;
+            if (!s.FaceSet || UMath.SqrMagnitude(have) < 0.01f || Vector3.Angle(have, want) > Settings.FaceHysteresis.Value)
             {
                 s.FaceTarget = point;
                 s.FaceSet = true;
@@ -2756,7 +2756,7 @@ namespace Mercy
                 // His rise hands the legs over at its hand-off point, and near the end he may turn
                 // on his planted feet towards where he's going (the rest of the turn while walking).
                 Kneel.WantsToWalk(s, point);
-                if (Kneel.PivotOpen(s)) BotOwner.Steering.LookToDirection(Kneel.PivotDir(s, point - Me.Position), PivotSpeed);
+                if (Kneel.PivotOpen(s)) BotOwner.Steering.LookToDirection(Kneel.PivotDir(s, UMath.Sub(point, Me.Position)), PivotSpeed);
                 return true;
             }
             SetPose(1f);
@@ -2775,7 +2775,7 @@ namespace Mercy
                 return true;
             }
             bool first = s.NextMoveOrder == 0f || !s.Moving;
-            bool moved = (point - s.PathTarget).sqrMagnitude > 1f;
+            bool moved = UMath.SqrMagnitude((UMath.Sub(point, s.PathTarget))) > 1f;
             if (s.SprintHeld && Kneel.SprintAllowed(s)) { s.SprintHeld = false; if (sprint) BotOwner.Sprint(true); }
             // 0.14.0: an urgent move (escape, scramble, run for cover, going for a gun) faces the
             // way he goes, and the sprint is asked for until it is granted. Before, he kept facing
@@ -2788,7 +2788,7 @@ namespace Mercy
             {
                 // 0.21.0: during the short blend back from a kneel the turn to his way stays within
                 // reach of his planted knees (SteerTo); the full turn follows a moment later.
-                if (Kneel.Posing(s)) SteerTo(s, s.PathTarget - Me.Position, PivotSpeed);
+                if (Kneel.Posing(s)) SteerTo(s, UMath.Sub(s.PathTarget, Me.Position), PivotSpeed);
                 else BotOwner.Steering.LookToMovingDirection();
                 if (Kneel.SprintAllowed(s) && BotOwner.Mover != null && !BotOwner.Mover.Sprinting) BotOwner.Sprint(true);
                 MoveDiag(s);
@@ -2835,14 +2835,14 @@ namespace Mercy
             try
             {
                 float t = Time.time - s.UrgentSince;
-                Vector3 d = Me.Position - s.UrgentFrom; d.y = 0f;
+                Vector3 d = UMath.Sub(Me.Position, s.UrgentFrom); d.y = 0f;
                 MovementContext mc = Me.MovementContext;
                 string legs = mc == null ? "?" : mc.PhysicalConditionIs(EPhysicalCondition.LeftLegDamaged) || mc.PhysicalConditionIs(EPhysicalCondition.RightLegDamaged) ? "damaged leg" : "legs fine";
                 bool stamina = Me.Physical != null && Me.Physical.CanSprint;
                 Vector3 look = Me.LookDirection; look.y = 0f;
-                Vector3 to = BotOwner.Mover.RealDestPoint - Me.Position; to.y = 0f;
-                float off = look.sqrMagnitude > 1e-4f && to.sqrMagnitude > 1e-4f ? Vector3.Angle(look, to) : 0f;
-                MercyPlugin.Log.LogInfo($"{s.Name}: {s.Phase} move after {t:0.0} s: {d.magnitude / t:0.0} m/s average ({d.magnitude:0.0} m, path {s.UrgentPath} corners); " +
+                Vector3 to = UMath.Sub(BotOwner.Mover.RealDestPoint, Me.Position); to.y = 0f;
+                float off = UMath.SqrMagnitude(look) > 1e-4f && UMath.SqrMagnitude(to) > 1e-4f ? Vector3.Angle(look, to) : 0f;
+                MercyPlugin.Log.LogInfo($"{s.Name}: {s.Phase} move after {t:0.0} s: {UMath.Magnitude(d) / t:0.0} m/s average ({UMath.Magnitude(d):0.0} m, path {s.UrgentPath} corners); " +
                     $"sprint asked, mover {(BotOwner.Mover.Sprinting ? "sprinting" : "NOT sprinting")}, body {(Me.IsSprintEnabled ? "sprinting" : "not sprinting")}; " +
                     $"{legs}, stamina {(stamina ? "ok" : "too low")}, facing {off:0} deg off his destination, arms {s.Weight:0.00}, pose {Me.PoseLevel:0.00}");
             }
@@ -2877,7 +2877,7 @@ namespace Mercy
         // No real progress for a while: blocked by a door, a wall or another body.
         private bool Stalled(SurrenderState s)
         {
-            float moved = (Me.Position - s.ProgressFrom).magnitude;
+            float moved = UMath.Magnitude((UMath.Sub(Me.Position, s.ProgressFrom)));
             if (moved >= Settings.ProgressMeters.Value)
             {
                 ResetProgress(s);
@@ -2890,10 +2890,10 @@ namespace Mercy
         // used to count as reached).
         private bool Arrived(Vector3 point, float within)
         {
-            Vector3 d = point - Me.Position;
-            if (Mathf.Abs(d.y) > 1.6f) return false;
+            Vector3 d = UMath.Sub(point, Me.Position);
+            if (UMath.Abs(d.y) > 1.6f) return false;
             d.y = 0f;
-            return d.magnitude <= within;
+            return UMath.Magnitude(d) <= within;
         }
 
         // 0.21.0: the game's door opener, asked every moving frame as vanilla's own move nodes do;

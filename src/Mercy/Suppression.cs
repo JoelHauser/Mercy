@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
@@ -22,30 +24,34 @@ namespace Mercy
     //
     // Events are rate-limited (one per 0.1 s per bot) so fire rate doesn't scale the result,
     // and fade with a half-life computed from timestamps, so frame rate doesn't either.
-    [HarmonyPatch(typeof(Player.FirearmController), nameof(Player.FirearmController.InitiateShot))]
-    internal static class ShotPatch
+    internal sealed class ShotPatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(Player.FirearmController), nameof(Player.FirearmController.InitiateShot));
+
         // Every shot by anyone: no closure (a lambda here allocated per shot), nothing at all
         // outside a raid or with the mod off.
-        private static void Postfix(Player.FirearmController __instance, Player ____player, Vector3 shotPosition, Vector3 shotDirection)
+        [PatchPostfix]
+        private static void Postfix(Player.FirearmController __instance, Vector3 shotPosition, Vector3 shotDirection)
         {
-            if (____player == null || !Settings.Enabled.Value) return;
+            if (!Settings.Enabled.Value) return;
+            Player player = __instance._player;
+            if (player == null) return;
             long t0 = Perf.Begin();
-            try { Suppression.OnShot(____player, shotPosition, shotDirection); }
+            try { Suppression.OnShot(player, shotPosition, shotDirection); }
             catch (System.Exception e) { MercyPlugin.Report("near miss", e); }
             // 0.28.4: the burst guard. This round is already fired; the next ones in the burst are
             // stopped by releasing the trigger when a man this bot holds fire at is on its line.
-            if (Restraint.Any && ____player.IsAI)
+            if (Restraint.Any && player.IsAI)
             {
                 try
                 {
-                    if (Restraint.ShotAtRestrained(____player, shotPosition, shotDirection, out Player prisoner))
+                    if (Restraint.ShotAtRestrained(player, shotPosition, shotDirection, out Player prisoner))
                     {
                         // As the other guards (ShootDataPatch): the AI's own shot ends (its trigger with it).
-                        BotOwner bo = ____player.AIData?.BotOwner;
+                        BotOwner bo = player.AIData?.BotOwner;
                         if (bo?.ShootData != null) bo.ShootData.EndShoot();
                         else __instance.SetTriggerPressed(false);
-                        Restraint.LogBurstStopped(____player, prisoner);
+                        Restraint.LogBurstStopped(player, prisoner);
                     }
                 }
                 catch (System.Exception e) { MercyPlugin.Report("burst guard", e); }
@@ -54,11 +60,13 @@ namespace Mercy
         }
     }
 
-    [HarmonyPatch(typeof(BotMemory), nameof(BotMemory.SetUnderFire))]
-    internal static class UnderFirePatch
+    internal sealed class UnderFirePatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(BotMemory), nameof(BotMemory.SetUnderFire));
+
         // 0.21.0: the game passes who fired (GetHitInner: the hit's player; the hearing sensor: the
         // shooter); kept as the bot's last known source of fire while anyone is held or guarded.
+        [PatchPostfix]
         private static void Postfix(BotMemory __instance, IPlayer source)
         {
             if (!Settings.Enabled.Value) return;
@@ -114,7 +122,7 @@ namespace Mercy
             // Cheapest tests first: geometry (a few multiplies), then eligibility, then
             // hostility, and only then one Linecast for the rare shot that passes close.
             Candidates.Clear();
-            List<Player> all = world.AllAlivePlayersList;
+            var all = world.AllAlivePlayersList;
             for (int i = 0; i < all.Count; i++)
             {
                 Player p = all[i];
@@ -125,25 +133,25 @@ namespace Mercy
             {
                 Player bot = Candidates[i];
                 Vector3 chest = Perception.Chest(bot);
-                Vector3 v = chest - from;
-                float along = Vector3.Dot(v, dir);
+                Vector3 v = UMath.Sub(chest, from);
+                float along = UMath.Dot(v, dir);
                 if (along <= 0f || along > range) continue;
-                Vector3 closest = from + dir * along;
-                float miss2 = (chest - closest).sqrMagnitude;
+                Vector3 closest = UMath.Add(from, UMath.Mul(dir, along));
+                float miss2 = UMath.SqrMagnitude((UMath.Sub(chest, closest)));
                 if (miss2 > r2) continue;
                 if (!NaturalSurrender.Eligible(bot)) continue;
                 BotOwner owner = bot.AIData?.BotOwner;
                 if (owner == null || !IsHostile(owner, shooter)) continue;
                 if (Physics.Linecast(from, closest, LayersMaskController.HighPolyWithTerrainMask)) continue;
 
-                float miss = Mathf.Sqrt(miss2);
+                float miss = UMath.Sqrt(miss2);
                 float weight = 1f - 0.5f * (miss / radius);   // 1 at the body, 0.5 at the edge
                 Record(bot, weight, nearMiss: true, shooter, miss);
                 // Where it came from, as he can tell it from the crack and thump: the muzzle
                 // position, blurred by a tenth of the distance. Never the shooter himself.
                 BotHistory bh = SurrenderRegistry.HistoryOf(bot);
                 float blur = 0.1f * along;
-                bh.FireFrom = from + new Vector3(Dice.Range(-blur, blur), 0f, Dice.Range(-blur, blur));
+                bh.FireFrom = UMath.Add(from, new Vector3(Dice.Range(-blur, blur), 0f, Dice.Range(-blur, blur)));
                 bh.FireFromAt = Time.time;
             }
             Candidates.Clear();
@@ -157,10 +165,10 @@ namespace Mercy
             {
                 if (s.Bot == null || s.Phase != Phase.HandsUp || s.Suspended) continue;
                 Vector3 chest = Perception.Chest(s.Bot);
-                float along = Vector3.Dot(chest - from, dir);
+                float along = UMath.Dot(UMath.Sub(chest, from), dir);
                 if (along <= 0f || along > range) continue;
-                Vector3 closest = from + dir * along;
-                float miss = (chest - closest).magnitude;
+                Vector3 closest = UMath.Add(from, UMath.Mul(dir, along));
+                float miss = UMath.Magnitude((UMath.Sub(chest, closest)));
                 if (miss > radius) continue;
                 if (Physics.Linecast(from, closest, LayersMaskController.HighPolyWithTerrainMask)) continue;
                 Reactions.WarningShot(s, shooter, miss);
@@ -210,7 +218,7 @@ namespace Mercy
             if (shooter != null) { h.FireBy = shooter; h.FireByAt = now; }
             FireBreak.Extend(h, now);   // 0.21.0: still under the fire that broke his hold-up
             if (now - h.FireAt < MinEventGap) return;
-            h.Fire = Mathf.Min(Cap, Decayed(h, now) + weight);
+            h.Fire = UMath.Min(Cap, Decayed(h, now) + weight);
             h.FireAt = now;
             NaturalSurrender.CheckSoon(h);
             if (Settings.VerboseLogs.Value)
@@ -223,17 +231,17 @@ namespace Mercy
         internal static float Decayed(BotHistory h, float now)
         {
             if (h.Fire <= 0f) return 0f;
-            float halfLife = Mathf.Max(0.1f, Settings.SuppressionHalfLife.Value);
-            return h.Fire * Mathf.Pow(0.5f, (now - h.FireAt) / halfLife);
+            float halfLife = UMath.Max(0.1f, Settings.SuppressionHalfLife.Value);
+            return h.Fire * UMath.Pow(0.5f, (now - h.FireAt) / halfLife);
         }
 
         // 0..1: max of our fire count and SAIN's suppression state.
         internal static float Factor(BotOwner owner, BotHistory h, out float own, out float sain, out float shots)
         {
             shots = Decayed(h, Time.time);
-            own = Mathf.Clamp01(shots / Mathf.Max(1f, Settings.SustainedFireEvents.Value));
+            own = UMath.Clamp01(shots / UMath.Max(1f, Settings.SustainedFireEvents.Value));
             sain = SainAdapter.SuppressionLevel(owner, h);
-            return Mathf.Max(own, sain);
+            return UMath.Max(own, sain);
         }
     }
 }

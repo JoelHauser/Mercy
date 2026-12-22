@@ -122,7 +122,7 @@ namespace Mercy
 
         private static void Report(float now)
         {
-            float span = Mathf.Max(0.001f, now - _since);
+            float span = UMath.Max(0.001f, now - _since);
             int n = _frames;
             Array.Copy(Frames, Sorted, n);
             Array.Sort(Sorted, 0, n);
@@ -130,7 +130,7 @@ namespace Mercy
             for (int i = 0; i < n; i++) sum += Sorted[i];
             float avg = n > 0 ? (float)(sum / n) : 0f;
             // 1% low: average FPS over the slowest 1% of frames.
-            int worstCount = Mathf.Max(1, n / 100);
+            int worstCount = UMath.Max(1, n / 100);
             double worstSum = 0;
             for (int i = n - worstCount; i < n; i++) if (i >= 0) worstSum += Sorted[i];
             float low1 = worstSum > 0 ? (float)(worstCount / worstSum) : 0f;
@@ -166,7 +166,7 @@ namespace Mercy
         private static float P(int n, float q)
         {
             if (n == 0) return 0f;
-            int i = Mathf.Clamp(Mathf.CeilToInt(q * n) - 1, 0, n - 1);
+            int i = UMath.Clamp(UMath.CeilToInt(q * n) - 1, 0, n - 1);
             return Sorted[i] * 1000f;
         }
     }

@@ -61,10 +61,10 @@ namespace Mercy
             MovementContext mc = bot.MovementContext;
             dir.y = 0f;
             Vector3 f = bot.Transform.Original.forward; f.y = 0f;
-            if (mc == null || dir.sqrMagnitude < 1e-4f || f.sqrMagnitude < 1e-4f) { Stop(s); return 0f; }
+            if (mc == null || UMath.SqrMagnitude(dir) < 1e-4f || UMath.SqrMagnitude(f) < 1e-4f) { Stop(s); return 0f; }
             dir.Normalize(); f.Normalize();
-            float off = Vector3.SignedAngle(f, dir, Vector3.up);
-            float a = Mathf.Abs(off), now = Time.time;
+            float off = Vector3.SignedAngle(f, dir, UMath.Vector3Up);
+            float a = UMath.Abs(off), now = Time.time;
             bool fresh = Time.frameCount - s.DriveFrame > 2;
             s.DriveFrame = Time.frameCount;
             s.DriveOff = off;
@@ -101,8 +101,8 @@ namespace Mercy
                 }
                 // Ahead of the root by StepLead, or on the target itself once it is nearer (> 45 still:
                 // the clip keeps stepping until StepExit).
-                Lead(s, Mathf.Sign(off) * Mathf.Min(a, StepLead), dt, f, LeadRate * 1.5f);
-                float turned = Mathf.Abs(Mathf.DeltaAngle(s.DriveYaw0, bot.Transform.Original.eulerAngles.y));
+                Lead(s, UMath.Sign(off) * UMath.Min(a, StepLead), dt, f, LeadRate * 1.5f);
+                float turned = UMath.Abs(UMath.DeltaAngle(s.DriveYaw0, bot.Transform.Original.eulerAngles.y));
                 if (now - s.DriveSince > StepCheck && turned < 8f)
                 {
                     s.NoStepTurn = true;
@@ -113,12 +113,12 @@ namespace Mercy
             }
             if (s.DriveMode == 1) EndStep(s, mc, "the rest by a pivot");
             s.DriveMode = 2;
-            float speed = Mathf.Max(30f, Settings.TurnSpeed.Value * Mathf.SmoothStep(0f, 1f, a / 35f));
-            float stepDeg = Mathf.Sign(off) * Mathf.Min(a, speed * dt);
-            mc.ApplyRotation(Quaternion.AngleAxis(stepDeg, Vector3.up) * mc.TransformRotation);
+            float speed = UMath.Max(30f, Settings.TurnSpeed.Value * UMath.SmoothStep(0f, 1f, a / 35f));
+            float stepDeg = UMath.Sign(off) * UMath.Min(a, speed * dt);
+            mc.ApplyRotation(Quaternion.AngleAxis(stepDeg, UMath.Vector3Up) * mc.TransformRotation);
             float rest = off - stepDeg;
-            Vector3 nf = Quaternion.AngleAxis(stepDeg, Vector3.up) * f;
-            Lead(s, Mathf.Clamp(rest, -PivotLead, PivotLead), dt, nf);
+            Vector3 nf = Quaternion.AngleAxis(stepDeg, UMath.Vector3Up) * f;
+            Lead(s, UMath.Clamp(rest, -PivotLead, PivotLead), dt, nf);
             EaseLimit(s, mc, now);
             return off;
         }
@@ -127,15 +127,15 @@ namespace Mercy
         // the lead it had (the upper body never swings back or jumps ahead in one frame).
         private static void Lead(SurrenderState s, float want, float dt, Vector3 rootFwd, float rate = LeadRate)
         {
-            s.DriveLead = Mathf.MoveTowards(s.DriveLead, want, rate * Mathf.Max(dt, 1e-3f));
-            s.DriveLook = Quaternion.AngleAxis(s.DriveLead, Vector3.up) * rootFwd;
+            s.DriveLead = UMath.MoveTowards(s.DriveLead, want, rate * UMath.Max(dt, 1e-3f));
+            s.DriveLook = Quaternion.AngleAxis(s.DriveLead, UMath.Vector3Up) * rootFwd;
         }
 
         private static void EndStep(SurrenderState s, MovementContext mc, string how)
         {
             if (s.DriveMode == 1 && how != null && (Settings.LogDecisions.Value || Settings.VerboseLogs.Value))
             {
-                float turned = Mathf.Abs(Mathf.DeltaAngle(s.DriveYaw0, s.Bot.Transform.Original.eulerAngles.y));
+                float turned = UMath.Abs(UMath.DeltaAngle(s.DriveYaw0, s.Bot.Transform.Original.eulerAngles.y));
                 MercyPlugin.Log.LogInfo($"{s.Name}: stepped round {turned:0} deg with the game's turn animation in {Time.time - s.DriveSince:0.0} s ({s.DriveWhat}; {how})");
             }
             s.DriveMode = 0;
@@ -153,9 +153,9 @@ namespace Mercy
             if (mc == null) { s.TrunkLimitOrig = -1f; s.LimitEaseSince = -1f; return; }
             float orig = s.TrunkLimitOrig;
             float diff = 0f;
-            try { diff = Mathf.Abs(mc.HandsToBodyAngle); } catch { }
+            try { diff = UMath.Abs(mc.HandsToBodyAngle); } catch { }
             if (diff <= orig || now - s.LimitEaseSince > LimitEaseMax) { Restore(s, mc); return; }
-            try { mc.TrunkRotationLimit = Mathf.Clamp(Mathf.Min(mc.TrunkRotationLimit, diff + 1f), orig, RaisedLimit); } catch { }
+            try { mc.TrunkRotationLimit = UMath.Clamp(UMath.Min(mc.TrunkRotationLimit, diff + 1f), orig, RaisedLimit); } catch { }
         }
 
         private static void Restore(SurrenderState s, MovementContext mc)
@@ -192,7 +192,7 @@ namespace Mercy
         internal static bool Look(SurrenderState s, out Vector3 look)
         {
             look = s.DriveLook;
-            return Time.frameCount - s.DriveFrame <= 1 && look.sqrMagnitude > 0.5f;
+            return Time.frameCount - s.DriveFrame <= 1 && UMath.SqrMagnitude(look) > 0.5f;
         }
 
         // 0.22.0: is he being turned right now (not merely held on a direction), and which way:
@@ -200,7 +200,7 @@ namespace Mercy
         internal static bool Turning(SurrenderState s, out float off, out string what)
         {
             off = s.DriveOff; what = s.DriveFor;
-            return Time.frameCount - s.DriveFrame <= 1 && s.DriveMode != 0 && Mathf.Abs(off) > Dead;
+            return Time.frameCount - s.DriveFrame <= 1 && s.DriveMode != 0 && UMath.Abs(off) > Dead;
         }
     }
 }

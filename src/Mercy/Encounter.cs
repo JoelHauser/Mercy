@@ -130,14 +130,14 @@ namespace Mercy
             if (moving) { walk *= 1.5f; sb.Append($", {squadWhy} x1.5"); }
             if (s.Kneel == KneelPhase.Down || s.TurnedAway) { walk *= 1.3f; sb.Append($", he {(s.Kneel == KneelPhase.Down ? "kneels" : "has his back turned")} x1.3"); }
             if (cs.SawKept != null || cs.Unsafe) { walk *= 0.4f; sb.Append(", a weapon still on him (keeps his eyes on him to the end) x0.4"); }
-            walk = Mathf.Clamp(walk, 0.03f, 0.95f);
+            walk = UMath.Clamp(walk, 0.03f, 0.95f);
             float roll = Dice.Value;
             Ending e = roll < walk ? Ending.WalkAway : Ending.Release;
             sb.Append($" = {walk:0.00}, roll {roll:0.00} -> {(e == Ending.WalkAway ? "walks off" : "tells him to go")}");
             // A squadmate on him: the squad may leave him to watch the man (the leader's ending).
             if (e == Ending.WalkAway && Settings.GuardStaysBehind.Value && cs.Guard != null && cs.Guard.Effective && Perception.Alive(cs.Guard.Bot))
             {
-                float stay = Mathf.Clamp(0.45f * Caution(cs.Bot), 0.1f, 0.8f);
+                float stay = UMath.Clamp(0.45f * Caution(cs.Bot), 0.1f, 0.8f);
                 float r2 = Dice.Value;
                 sb.Append($"; {cs.Guard.Name} covers him: leave him to watch? chance {stay:0.00}, roll {r2:0.00} -> {(r2 < stay ? "yes" : "no")}");
                 if (r2 < stay) e = Ending.GuardBehind;
@@ -156,15 +156,15 @@ namespace Mercy
             int away = 0, members = 0;
             for (int i = 0; i < g.MembersCount; i++)
             {
-                BotOwner m = g.Member(i);
+                BotOwner m = g.BotAt(i);
                 if (m == null || m == cs.Owner || m.IsDead || m.GetPlayer == null) continue;
                 if (cs.Guard != null && m == cs.Guard.Owner) continue;
                 members++;
                 Player mp = m.GetPlayer;
                 float d = Perception.Flat(mp.Position, at);
                 Vector3 v = mp.Velocity; v.y = 0f;
-                Vector3 off = mp.Position - at; off.y = 0f;
-                if (d > 25f || (d > 8f && v.sqrMagnitude > 0.5f * 0.5f && Vector3.Dot(v, off) > 0f)) away++;
+                Vector3 off = UMath.Sub(mp.Position, at); off.y = 0f;
+                if (d > 25f || (d > 8f && UMath.SqrMagnitude(v) > 0.5f * 0.5f && UMath.Dot(v, off) > 0f)) away++;
             }
             if (members == 0 || away == 0) return false;
             why = $"{away} of his squad moving on";
@@ -342,7 +342,7 @@ namespace Mercy
             if (s == null) s = Of(bot);
             if (s == null) return;
             s.FloorBy = bot;
-            s.FloorUntil = Time.time + Mathf.Clamp(length, 0.4f, 4f) + Settings.SquadFloorGap.Value;
+            s.FloorUntil = Time.time + UMath.Clamp(length, 0.4f, 4f) + Settings.SquadFloorGap.Value;
         }
 
         // ---- personality ---------------------------------------------------------------------------
@@ -396,7 +396,7 @@ namespace Mercy
                 case "Wreckless": k *= 0.6f; break;
             }
             if (s.Kneel == KneelPhase.Down) k *= 1.15f;
-            return Mathf.Clamp(k, 0.4f, 2.2f);
+            return UMath.Clamp(k, 0.4f, 2.2f);
         }
 
         // ---- per frame ---------------------------------------------------------------------------
@@ -417,7 +417,7 @@ namespace Mercy
                 try { BotOwner o = h.Bot.AIData?.BotOwner; if (o != null) layer = BrainManager.GetActiveLayerName(o) ?? "?"; } catch { }
                 bool ours = layer.StartsWith("Mercy");
                 float moved = Perception.Flat(h.Bot.Position, h.From);
-                MercyPlugin.Log.LogInfo($"{h.Name}: 4 s after the hand-back ({h.What}): layer {layer}, {moved:0.0} m moved, {(h.Bot.Velocity.sqrMagnitude > 0.3f * 0.3f ? "moving" : "still")}" +
+                MercyPlugin.Log.LogInfo($"{h.Name}: 4 s after the hand-back ({h.What}): layer {layer}, {moved:0.0} m moved, {(UMath.SqrMagnitude(h.Bot.Velocity) > 0.3f * 0.3f ? "moving" : "still")}" +
                     $"{(ours ? "; STILL ON OUR LAYER (a fetch after the release, or a new custody)" : "")}");
             }
         }

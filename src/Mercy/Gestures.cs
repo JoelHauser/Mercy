@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using EFT;
 using EFT.AnimatedInteractionsSubsystem;
 using HarmonyLib;
@@ -32,14 +34,18 @@ namespace Mercy
     // not, so while a bot holds his hands up this prefix replaces _tilt with ours right before
     // the game reads it. MovementContext.ManualUpdate returns early for the dead, so this
     // never runs on a corpse.
-    [HarmonyPatch(typeof(MovementContext), nameof(MovementContext.SmoothTilt))]
-    internal static class TiltPatch
+    internal sealed class TiltPatch : MercyPatch
     {
-        private static void Prefix(MovementContext __instance, Player ____player)
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(MovementContext), nameof(MovementContext.SmoothTilt));
+
+        [PatchPrefix]
+        private static void Prefix(MovementContext __instance)
         {
-            if (!SurrenderRegistry.Any || ____player == null) return;
+            if (!SurrenderRegistry.Any) return;
+            Player player = __instance._player;
+            if (player == null) return;
             long t0 = Perf.Begin();
-            if (SurrenderRegistry.TryGet(____player, out SurrenderState s) && Gestures.OwnsTilt(s))
+            if (SurrenderRegistry.TryGet(player, out SurrenderState s) && Gestures.OwnsTilt(s))
                 __instance._tilt = Gestures.DesiredTilt(s);
             Perf.End(Perf.Sec.Tilt, t0);
         }
@@ -64,8 +70,8 @@ namespace Mercy
             if (s.Gesture != GestureKind.Wave) return 0f;
             float t = Time.time - s.GestureStart;
             if (t <= 0f || t >= WaveTime) return 0f;
-            float env = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.2f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((WaveTime - t) / 0.25f));
-            return env * (WaveOut + WaveDeg * Mathf.Sin(2f * Mathf.PI * WaveSwings * t / WaveTime));
+            float env = UMath.SmoothStep(0f, 1f, UMath.Clamp01(t / 0.2f)) * UMath.SmoothStep(0f, 1f, UMath.Clamp01((WaveTime - t) / 0.25f));
+            return env * (WaveOut + WaveDeg * UMath.Sin(2f * Mathf.PI * WaveSwings * t / WaveTime));
         }
         private static readonly float[] ClearHeights = { 1.35f, 1.65f };
 
@@ -76,10 +82,10 @@ namespace Mercy
         {
             if (s.Gesture != GestureKind.Wiggle) return 0f;
             float t = Time.time - s.GestureStart;
-            int swing = Mathf.FloorToInt(t / Mathf.Max(0.05f, Settings.WiggleSwingSeconds.Value));
+            int swing = UMath.FloorToInt(t / UMath.Max(0.05f, Settings.WiggleSwingSeconds.Value));
             if (swing < 0 || swing >= Settings.WiggleSwings.Value) return 0f;
             float side = swing % 2 == 0 ? s.GestureSign : -s.GestureSign;
-            return side * Mathf.Clamp01(Settings.WiggleStrength.Value) * MaxTilt;
+            return side * UMath.Clamp01(Settings.WiggleStrength.Value) * MaxTilt;
         }
 
         private static float WiggleDuration => Settings.WiggleSwings.Value * Settings.WiggleSwingSeconds.Value;
@@ -111,7 +117,7 @@ namespace Mercy
 
             float pers = WigglePersonality(s.Personality);
             float nerve = 1.3f - 0.6f * s.Nerve;
-            float chance = Mathf.Min(Settings.WiggleMaxChance.Value, Settings.WiggleChance.Value * pers * nerve);
+            float chance = UMath.Min(Settings.WiggleMaxChance.Value, Settings.WiggleChance.Value * pers * nerve);
             float roll = Dice.Value;
             bool chosen = roll < chance;
             if (Settings.LogGestures.Value)
@@ -172,7 +178,7 @@ namespace Mercy
             }
             float bias = DefiantPersonality(s.Personality) * (0.5f + s.Nerve);
             float factor = 1f + Settings.DefiantInfluence.Value * (bias - 1f);
-            float chance = Mathf.Clamp01(Mathf.Min(Settings.DefiantMaxChance.Value, Settings.DefiantChance.Value * factor));
+            float chance = UMath.Clamp01(UMath.Min(Settings.DefiantMaxChance.Value, Settings.DefiantChance.Value * factor));
             float roll = Dice.Value;
             bool chosen = roll < chance;
             if (Settings.LogGestures.Value)
@@ -218,7 +224,7 @@ namespace Mercy
             float pers = WavePersonality(s.Personality);
             float nerve = 1.2f - 0.4f * s.Nerve;
             float demeanor = Presence.Defiant(s) ? 0.3f : 1f;
-            float chance = Mathf.Clamp01(Mathf.Min(Settings.WaveMaxChance.Value, Settings.WaveChance.Value * pers * nerve * demeanor));
+            float chance = UMath.Clamp01(UMath.Min(Settings.WaveMaxChance.Value, Settings.WaveChance.Value * pers * nerve * demeanor));
             float roll = Dice.Value;
             bool chosen = roll < chance;
             if (Settings.LogGestures.Value)
@@ -253,7 +259,7 @@ namespace Mercy
             // The left arm's hand-over to the game's gesture eases in and out.
             float armTarget = s.Gesture == GestureKind.Defiant ? 1f : 0f;
             if (s.GestureArm != armTarget)
-                s.GestureArm = Mathf.MoveTowards(s.GestureArm, armTarget, Time.deltaTime / Mathf.Max(0.01f, Settings.GestureBlend.Value));
+                s.GestureArm = UMath.MoveTowards(s.GestureArm, armTarget, Time.deltaTime / UMath.Max(0.01f, Settings.GestureBlend.Value));
 
             if (s.Phase != Phase.HandsUp) return;
 
@@ -428,8 +434,8 @@ namespace Mercy
             Player captor = s.Captor;
             if (!Perception.Alive(captor)) { why = "no captor"; return false; }
             Vector3 look = bot.LookDirection; look.y = 0f;
-            Vector3 to = captor.Position - bot.Position; to.y = 0f;
-            if (look.sqrMagnitude < 1e-4f || Vector3.Angle(look, to) > FacingTolerance) { why = "not facing you yet"; return false; }
+            Vector3 to = UMath.Sub(captor.Position, bot.Position); to.y = 0f;
+            if (UMath.SqrMagnitude(look) < 1e-4f || Vector3.Angle(look, to) > FacingTolerance) { why = "not facing you yet"; return false; }
             if (!Perception.LineClear(Perception.Eye(bot), Perception.Eye(captor))) { why = "you can't see him"; return false; }
             if (needsRoom && !Clear(bot, out why)) return false;
             why = null;
@@ -465,16 +471,16 @@ namespace Mercy
         private static bool Clear(Player bot, out string why)
         {
             Vector3 right = bot.Transform.Original.right; right.y = 0f;
-            if (right.sqrMagnitude < 1e-4f) { why = "no facing"; return false; }
+            if (UMath.SqrMagnitude(right) < 1e-4f) { why = "no facing"; return false; }
             right.Normalize();
-            float dist = Settings.WiggleClearance.Value * Mathf.Clamp01(Settings.WiggleStrength.Value) + 0.15f;
+            float dist = Settings.WiggleClearance.Value * UMath.Clamp01(Settings.WiggleStrength.Value) + 0.15f;
             int mask = LayersMaskController.HighPolyWithTerrainMask;
             for (int i = 0; i < ClearHeights.Length; i++)
             {
-                Vector3 from = bot.Position + Vector3.up * ClearHeights[i];
+                Vector3 from = UMath.Add(bot.Position, UMath.Mul(UMath.Vector3Up, ClearHeights[i]));
                 if (Physics.SphereCast(from, 0.12f, right, out RaycastHit hit, dist, mask, QueryTriggerInteraction.Ignore))
                 { why = $"wall {hit.distance:0.00} m to his right"; return false; }
-                if (Physics.SphereCast(from, 0.12f, -right, out hit, dist, mask, QueryTriggerInteraction.Ignore))
+                if (Physics.SphereCast(from, 0.12f, UMath.Neg(right), out hit, dist, mask, QueryTriggerInteraction.Ignore))
                 { why = $"wall {hit.distance:0.00} m to his left"; return false; }
             }
             why = null;

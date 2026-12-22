@@ -122,9 +122,9 @@ namespace Mercy
             if (s.Dead || s.Bot == null) return;
             RunArms(s);
             bool want = s.HandsOnHead && s.Phase == Phase.HandsUp && HandsFree(s);
-            float secs = Mathf.Max(0.05f, Settings.HandsOnHeadSeconds.Value);
+            float secs = UMath.Max(0.05f, Settings.HandsOnHeadSeconds.Value);
             // 0.22.0: out of the hold-up (fire, an escape, a draw) the hands leave his head promptly.
-            if (s.Phase != Phase.HandsUp) secs = Mathf.Min(secs, 0.35f);
+            if (s.Phase != Phase.HandsUp) secs = UMath.Min(secs, 0.35f);
             float next = Profile(s, want ? 1f : 0f, secs, dt);
             KneelStyle st = s.KneelStyle;
             // About to kneel (turning to face, looking for room) or going down: the descent's own
@@ -134,10 +134,10 @@ namespace Mercy
             bool aboutToKneel = want && s.Kneel == KneelPhase.Standing && s.Order == Order.Kneel && s.KneelFallback == null && Settings.KneelEnabled.Value;
             if (aboutToKneel) next = s.HeadHands;
             else if (st != null && s.Kneel == KneelPhase.GoingDown && want)
-                next = Mathf.Max(s.HeadHands, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(st.HandsA, st.HandsB, s.KneelT)));
+                next = UMath.Max(s.HeadHands, UMath.SmoothStep(0f, 1f, UMath.InverseLerp(st.HandsA, st.HandsB, s.KneelT)));
             else if (st != null && s.Kneel == KneelPhase.GettingUp && !s.HandsOnHead)
-                next = Mathf.Min(next, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(st.HandsA, st.HandsB, s.KneelT)));
-            next = Mathf.Clamp01(next);
+                next = UMath.Min(next, UMath.SmoothStep(0f, 1f, UMath.InverseLerp(st.HandsA, st.HandsB, s.KneelT)));
+            next = UMath.Clamp01(next);
             // Whatever moved it this frame, its speed is carried on (a window handing over to the
             // profile, or the profile reversing, continues at the speed the hands already have).
             s.HeadHandsVel = dt > 1e-4f ? (next - s.HeadHands) / dt : 0f;
@@ -160,10 +160,10 @@ namespace Mercy
         {
             float x = s.HeadHands, v = s.HeadHandsVel;
             float d = target - x;
-            if (Mathf.Abs(d) < 1e-4f && Mathf.Abs(v) < 0.05f) { s.HeadHandsVel = 0f; return target; }
+            if (UMath.Abs(d) < 1e-4f && UMath.Abs(v) < 0.05f) { s.HeadHandsVel = 0f; return target; }
             float acc = 4f / (secs * secs), vmax = 2f / secs;
-            float vWant = Mathf.Sign(d) * Mathf.Min(vmax, Mathf.Sqrt(2f * acc * Mathf.Abs(d)));
-            v = Mathf.MoveTowards(v, vWant, acc * dt);
+            float vWant = UMath.Sign(d) * UMath.Min(vmax, UMath.Sqrt(2f * acc * UMath.Abs(d)));
+            v = UMath.MoveTowards(v, vWant, acc * dt);
             float nx = x + v * dt;
             if ((target - nx) * d <= 0f) { nx = target; v = 0f; }   // arrived (no overshoot)
             s.HeadHandsVel = v;

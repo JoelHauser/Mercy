@@ -62,7 +62,7 @@ namespace Mercy
 
             float nerve = s.Nerve, hurt = s.Injury, fire = Fire(s);
             int guards = Guards(s, by, out string guardWhy);
-            float dist = by != null ? Vector3.Distance(by.Position, s.Bot.Position) : 10f;
+            float dist = by != null ? UMath.Distance(by.Position, s.Bot.Position) : 10f;
             float guardsK = guards <= 1 ? 1f : guards == 2 ? 0.6f : 0.35f;
             float closeK = dist < 3f ? 0.7f : 1f;
             float pers = Sly(s.Personality);
@@ -80,9 +80,9 @@ namespace Mercy
                     return all;
                 }
                 bool only = all.Count == 1;
-                float chance = Settings.KeepWeaponChance.Value * Mathf.Lerp(0.3f, 1.4f, nerve) * s.Fight * pers * (1f - 0.6f * hurt) * (1f - 0.5f * fire) *
+                float chance = Settings.KeepWeaponChance.Value * UMath.Lerp(0.3f, 1.4f, nerve) * s.Fight * pers * (1f - 0.6f * hurt) * (1f - 0.5f * fire) *
                                guardsK * closeK * (only ? Settings.KeepOnlyWeapon.Value : 1f);
-                chance = Mathf.Clamp(chance, 0f, 0.6f);
+                chance = UMath.Clamp(chance, 0f, 0.6f);
                 float roll = Dice.Value;
                 bool keep = roll < chance;
                 // Refuses: keeps one back now, and refuses when told again.
@@ -111,12 +111,12 @@ namespace Mercy
             // Told again: he kept something back and the demand is repeated.
             Item kept = s.KeptBack[0];
             bool gun = kept is Weapon && !Arsenal.IsMelee(kept);
-            float comply = Settings.RepeatComply.Value * (1.3f - 0.6f * nerve) / Mathf.Sqrt(Mathf.Max(0.3f, s.Fight)) * (guards > 1 ? 1.25f : 1f) * (1f + 0.5f * hurt) * (1f + 0.3f * (s.Demands - 2));
+            float comply = Settings.RepeatComply.Value * (1.3f - 0.6f * nerve) / UMath.Sqrt(UMath.Max(0.3f, s.Fight)) * (guards > 1 ? 1.25f : 1f) * (1f + 0.5f * hurt) * (1f + 0.3f * (s.Demands - 2));
             bool reach = gun ? dist <= Settings.SidearmRange.Value : dist <= Settings.KnifeRange.Value;
-            float escalate = reach ? Settings.RepeatEscalate.Value * Mathf.Max(0f, nerve - 0.4f) * 2.5f * s.Fight * (1f - hurt) * (dist <= 4f ? 1.3f : 0.7f) * guardsK : 0f;
-            comply = Mathf.Clamp01(comply);
-            escalate = Mathf.Clamp(escalate, 0f, 0.3f);
-            float refuse = Mathf.Max(0.05f, 1f - comply - escalate);
+            float escalate = reach ? Settings.RepeatEscalate.Value * UMath.Max(0f, nerve - 0.4f) * 2.5f * s.Fight * (1f - hurt) * (dist <= 4f ? 1.3f : 0.7f) * guardsK : 0f;
+            comply = UMath.Clamp01(comply);
+            escalate = UMath.Clamp(escalate, 0f, 0.3f);
+            float refuse = UMath.Max(0.05f, 1f - comply - escalate);
             float total = comply + escalate + refuse;
             float r = Dice.Value * total;
             string choice = r < comply ? "comply" : r < comply + escalate ? "escalate" : "refuse";
@@ -173,7 +173,7 @@ namespace Mercy
                 foreach (RestraintEntry e in map.Values)
                 {
                     if (e.Observer == by || !e.Holds || !Perception.Alive(e.Observer)) continue;
-                    if ((e.Observer.Position - s.Bot.Position).sqrMagnitude > 25f * 25f) continue;
+                    if (UMath.SqrMagnitude((UMath.Sub(e.Observer.Position, s.Bot.Position))) > 25f * 25f) continue;
                     if (tries++ >= 3) break;
                     if (!Presence.InView(s, Perception.Eye(e.Observer))) continue;
                     if (!Perception.Covering(e.Observer, s.Bot, Settings.WatchAngle.Value)) continue;
@@ -203,7 +203,7 @@ namespace Mercy
         private static float Fire(SurrenderState s)
         {
             BotHistory h = SurrenderRegistry.HistoryOf(s.Bot);
-            return Mathf.Clamp01(Suppression.Decayed(h, Time.time) / Mathf.Max(1f, Settings.SustainedFireEvents.Value));
+            return UMath.Clamp01(Suppression.Decayed(h, Time.time) / UMath.Max(1f, Settings.SustainedFireEvents.Value));
         }
 
         // The weapons he decided to keep that he really still carries.

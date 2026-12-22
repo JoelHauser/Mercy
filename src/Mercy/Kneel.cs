@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using EFT;
 using EFT.InventoryLogic;
 using HarmonyLib;
@@ -165,7 +166,7 @@ namespace Mercy
         private const float WristMax = 80f;         // deg of wrist bend at most (offline: 59-63 needed)
         private const float ThumbTilt = 27.7f;      // thumb root: 0.040 m to the side, 0.021 m palm-ward
         private const float LetGoSeconds = 0.10f;   // an early let-go (draw, bolt, out of reach)
-        private static readonly Collider[] Hits = new Collider[4];
+        private static readonly Il2CppReferenceArray<Collider> Hits = new Il2CppReferenceArray<Collider>(4);
 
         private static void Log(SurrenderState s, string msg)
         {
@@ -214,9 +215,9 @@ namespace Mercy
         {
             want.y = 0f;
             Vector3 a = s.KneelAnchorFwd;
-            if (want.sqrMagnitude < 1e-4f || a.sqrMagnitude < 1e-4f) return a;
-            float ang = Mathf.Clamp(Vector3.SignedAngle(a, want, Vector3.up), -MaxPivot, MaxPivot);
-            return Quaternion.AngleAxis(ang, Vector3.up) * a;
+            if (UMath.SqrMagnitude(want) < 1e-4f || UMath.SqrMagnitude(a) < 1e-4f) return a;
+            float ang = UMath.Clamp(Vector3.SignedAngle(a, want, UMath.Vector3Up), -MaxPivot, MaxPivot);
+            return Quaternion.AngleAxis(ang, UMath.Vector3Up) * a;
         }
 
         // How far his hands are behind his head (0..1), for the head look's limits.
@@ -282,11 +283,11 @@ namespace Mercy
             s.KneelFaceSince = -1f;
             s.KneelFaceLogged = false;
             // 0.16.0: turned away on an order, he kneels the way he was told to face.
-            if ((s.TurnedAway || s.Turning) && s.TurnDir.sqrMagnitude > 0.5f) { s.KneelFaceDir = s.TurnDir; s.KneelFaceSet = true; }
+            if ((s.TurnedAway || s.Turning) && UMath.SqrMagnitude(s.TurnDir) > 0.5f) { s.KneelFaceDir = s.TurnDir; s.KneelFaceSet = true; }
             else if (Settings.FaceCaptor.Value && by != null && s.Bot != null)
             {
-                Vector3 d = by.Position - s.Bot.Position; d.y = 0f;
-                if (d.sqrMagnitude > 0.25f) { s.KneelFaceDir = d.normalized; s.KneelFaceSet = true; }
+                Vector3 d = UMath.Sub(by.Position, s.Bot.Position); d.y = 0f;
+                if (UMath.SqrMagnitude(d) > 0.25f) { s.KneelFaceDir = UMath.Normalized(d); s.KneelFaceSet = true; }
             }
             // Only what no step can fix is refused here (rig, legs, skeleton); ground and room are
             // checked as he starts, and a better spot nearby is looked for then (TryBegin).
@@ -325,7 +326,7 @@ namespace Mercy
         internal static void Update(SurrenderState s, float dt)
         {
             if (s.Dead || s.Bot == null) return;
-            if (s.KneelFade > 0f) s.KneelFade = Mathf.Max(0f, s.KneelFade - dt);
+            if (s.KneelFade > 0f) s.KneelFade = UMath.Max(0f, s.KneelFade - dt);
             if (s.Suspended) return;   // asleep: the pose stays where it is
             VariantTick(s, dt);        // 0.25.0: the eased move into (or out of) his kneel variant
             float now = Time.time;
@@ -455,7 +456,7 @@ namespace Mercy
                     float end = walk ? FreeT(s) : 0f;
                     if (s.KneelT <= end)
                     {
-                        s.KneelT = Mathf.Max(0f, s.KneelT);
+                        s.KneelT = UMath.Max(0f, s.KneelT);
                         s.KneelVel = 0f;
                         s.Kneel = KneelPhase.Standing;
                         s.KneelFade = s.KneelFadeTotal = s.KneelUrgent ? FadeUrgent : walk ? FadeWalk : FadeCompliant;
@@ -477,17 +478,17 @@ namespace Mercy
         // outright: every window starts with a smoothstep, so the pose itself eases in.
         private static void Advance(SurrenderState s, float dt, float dir)
         {
-            float target = dir / Mathf.Max(0.1f, s.KneelSecs);
-            s.KneelVel += (target - s.KneelVel) * (1f - Mathf.Exp(-dt / RateEase));
-            s.KneelT = Mathf.Clamp01(s.KneelT + s.KneelVel * dt);
+            float target = dir / UMath.Max(0.1f, s.KneelSecs);
+            s.KneelVel += (target - s.KneelVel) * (1f - UMath.Exp(-dt / RateEase));
+            s.KneelT = UMath.Clamp01(s.KneelT + s.KneelVel * dt);
         }
 
         // A freeze (reconsidering an escape): the motion eases to a stop where it is; Advance
         // eases it back to speed afterwards.
         private static void Hold(SurrenderState s, float dt)
         {
-            s.KneelVel -= s.KneelVel * (1f - Mathf.Exp(-dt / RateEase));
-            s.KneelT = Mathf.Clamp01(s.KneelT + s.KneelVel * dt);
+            s.KneelVel -= s.KneelVel * (1f - UMath.Exp(-dt / RateEase));
+            s.KneelT = UMath.Clamp01(s.KneelT + s.KneelVel * dt);
         }
 
         // Early let-go: the hands are needed (a draw, drop or hands change pending: the arm must
@@ -512,7 +513,7 @@ namespace Mercy
                     if (BraceWeight(s) > 0.01f) Log(s, $"kneel: lets go of his knee early ({why})");
                 }
             }
-            if (s.KneelBraceLetGo && s.KneelBraceGate > 0f) s.KneelBraceGate = Mathf.Max(0f, s.KneelBraceGate - dt / LetGoSeconds);
+            if (s.KneelBraceLetGo && s.KneelBraceGate > 0f) s.KneelBraceGate = UMath.Max(0f, s.KneelBraceGate - dt / LetGoSeconds);
         }
 
         private static bool Wanted(SurrenderState s) =>
@@ -543,14 +544,14 @@ namespace Mercy
             float timid = Personality(s.Personality, 1.6f, 0.6f);
             // A hurt leg: no dropping onto the knees (frightened), more of the careful one-knee
             // descent with a pause in the half-kneel. Demeanor shapes the rest (presentation).
-            float leg = Mathf.Max(s.KneelLegHurt[0], s.KneelLegHurt[1]);
-            float steady = Settings.KneelWeightSteady.Value * (0.6f + nerve) * (hurt > 0.3f ? 1.5f : 1f) / Mathf.Max(0.6f, timid) * Presence.DescentSteady(s);
+            float leg = UMath.Max(s.KneelLegHurt[0], s.KneelLegHurt[1]);
+            float steady = Settings.KneelWeightSteady.Value * (0.6f + nerve) * (hurt > 0.3f ? 1.5f : 1f) / UMath.Max(0.6f, timid) * Presence.DescentSteady(s);
             float scared = Settings.KneelWeightFrightened.Value * (1.5f - nerve) * timid * (hurt > 0.5f ? 0.3f : 1f) * (heavy ? 0.7f : 1f) *
                            (leg >= 0.5f ? 0.15f : 1f) * Presence.DescentScared(s);
             float one = Settings.KneelWeightOneKnee.Value * (heavy ? 1.4f : 1f) * (s.Personality == "Rat" ? 1.3f : 1f) * (hurt > 0.3f ? 1.2f : 1f) *
                         (leg >= 0.5f ? 2f : leg >= 0.3f ? 1.4f : 1f) * Presence.DescentOneKnee(s);
             float total = steady + scared + one;
-            float roll = Dice.Value * Mathf.Max(0.0001f, total);
+            float roll = Dice.Value * UMath.Max(0.0001f, total);
             why = $"steady {steady:0.00} / frightened {scared:0.00} / one knee {one:0.00}, roll {roll:0.00} (nerve {nerve:0.00}, hurt {hurt:0.00}, legs {s.KneelLegHurt[0]:0.00}/{s.KneelLegHurt[1]:0.00}" +
                   $"{(heavy ? ", heavy kit" : "")}{(Presence.Describe(s) is string d ? ", " + d : "")})";
             if (roll < steady) return Steady;
@@ -586,7 +587,7 @@ namespace Mercy
                     : Settings.KneelDownSeconds.Value;
             // One slowing for wounds (the worse of the overall wound and the front leg he lowers
             // himself on), never both multiplied.
-            return b * (1f + 0.5f * Mathf.Max(s.Injury, FrontHurt(s))) * (Heavy(s.Bot) ? 1.1f : 1f) * Presence.DownTime(s);
+            return b * (1f + 0.5f * UMath.Max(s.Injury, FrontHurt(s))) * (Heavy(s.Bot) ? 1.1f : 1f) * Presence.DownTime(s);
         }
 
         // Rise duration from intent, slowed by wounds and heavy kit: a badly hurt man never gets
@@ -602,7 +603,7 @@ namespace Mercy
                 case KneelRise.Defensive: b = Settings.KneelDefensiveSeconds.Value; hurt = 0.7f; break;
                 default: b = Settings.KneelUpSeconds.Value * (s.KneelDescent == Frightened ? 0.85f : 1f) * Presence.RiseTime(s); hurt = 0.5f; break;
             }
-            float wounds = Mathf.Max(1f + hurt * s.Injury, 1f + 0.9f * FrontHurt(s));
+            float wounds = UMath.Max(1f + hurt * s.Injury, 1f + 0.9f * FrontHurt(s));
             return b * wounds * (Heavy(s.Bot) ? 1.08f : 1f);
         }
 
@@ -635,7 +636,7 @@ namespace Mercy
                 s.KneelBraceGate = 1f;
                 s.KneelBraceLetGo = false;
                 s.KneelBraceStretch = false;
-                s.KneelStepNow = Mathf.Min(s.KneelStyle.Step, s.KneelStep + 0.06f);   // no longer than the room found
+                s.KneelStepNow = UMath.Min(s.KneelStyle.Step, s.KneelStep + 0.06f);   // no longer than the room found
                 if (Settings.LogKneel.Value && braceWhy != null) Log(s, $"kneel: brace on his knee: {braceWhy}");
             }
             // 0.25.0: sat back on his heels, he brings his weight forward over his knees first; the
@@ -644,7 +645,7 @@ namespace Mercy
             s.KneelRise = rise;
             s.KneelSecs = RiseSeconds(s, rise);
             // From rest at full speed (the windows ease in); mid-motion Advance eases the change.
-            if (fresh) s.KneelVel = shift > 0f ? 0f : -1f / Mathf.Max(0.1f, s.KneelSecs);
+            if (fresh) s.KneelVel = shift > 0f ? 0f : -1f / UMath.Max(0.1f, s.KneelSecs);
             if (!retime) { s.Kneel = KneelPhase.GettingUp; StartClock(s); }
             if (shift > 0f) s.KneelHoldUntil = Time.time + shift;
             string ceiling = "";
@@ -675,7 +676,7 @@ namespace Mercy
             float front = FrontHurt(s);
             float chance = Settings.KneelBraceChance.Value * (rise == KneelRise.Escape ? 1.3f : rise == KneelRise.Defensive ? 0.45f : 1f) *
                            (1f + 0.8f * s.Injury) * (1f + front) * (Heavy(s.Bot) ? 1.2f : 1f) * Presence.Brace(s);
-            if (front >= 0.5f && rise != KneelRise.Defensive) chance = Mathf.Max(chance, 0.85f);
+            if (front >= 0.5f && rise != KneelRise.Defensive) chance = UMath.Max(chance, 0.85f);
             float roll = Dice.Value;
             bool yes = roll < chance;
             why = $"chance {chance:0.00}{(front > 0.05f ? $" (front leg hurt {front:0.00})" : "")}, roll {roll:0.00} -> {(yes ? "yes" : "no")}";
@@ -753,7 +754,7 @@ namespace Mercy
             int lead = Dice.Value < 0.8f ? dominant : 1 - dominant;
             string legWhy = "";
             float dl = s.KneelLegHurt[0] - s.KneelLegHurt[1];
-            bool favour = Mathf.Abs(dl) >= 0.15f;
+            bool favour = UMath.Abs(dl) >= 0.15f;
             if (favour)
             {
                 lead = dl > 0f ? 0 : 1;
@@ -786,9 +787,9 @@ namespace Mercy
             s.KneelRefOk = false;
             s.KneelRefWait = 0f;
             s.KneelSecs = DownSeconds(s, style);
-            s.KneelVel = 1f / Mathf.Max(0.1f, s.KneelSecs);
+            s.KneelVel = 1f / UMath.Max(0.1f, s.KneelSecs);
             // Small, stable differences in how he ends up (from his seed, not per frame).
-            float n1 = Mathf.Sin(s.Seed * 12.9898f) * 0.5f, n2 = Mathf.Sin(s.Seed * 78.233f) * 0.5f, n3 = Mathf.Sin(s.Seed * 37.719f) * 0.5f;
+            float n1 = UMath.Sin(s.Seed * 12.9898f) * 0.5f, n2 = UMath.Sin(s.Seed * 78.233f) * 0.5f, n3 = UMath.Sin(s.Seed * 37.719f) * 0.5f;
             s.KneelThighOff = 4f * n1;
             s.KneelLeanOff = 3f * n2 + (style == Frightened ? 5f : 0f);
             s.KneelSpreadOff = 0.02f * n3;
@@ -808,14 +809,14 @@ namespace Mercy
         {
             MovementContext mc = s.Bot?.MovementContext;
             Vector3 a = s.KneelAnchorFwd; a.y = 0f;
-            if (mc == null || a.sqrMagnitude < 0.5f) return;
+            if (mc == null || UMath.SqrMagnitude(a) < 0.5f) return;
             Vector3 f = s.Bot.Transform.Original.forward; f.y = 0f;
-            if (f.sqrMagnitude < 1e-4f) return;
-            float off = Vector3.SignedAngle(f, a, Vector3.up);
-            if (Mathf.Abs(off) < 0.25f) return;
-            if (Mathf.Abs(off) > s.KneelDrift) s.KneelDrift = Mathf.Abs(off);
-            try { mc.ApplyRotation(Quaternion.AngleAxis(off, Vector3.up) * mc.TransformRotation); } catch { return; }
-            if (!s.KneelDriftLogged && Mathf.Abs(off) > 2f && Settings.LogKneel.Value)
+            if (UMath.SqrMagnitude(f) < 1e-4f) return;
+            float off = Vector3.SignedAngle(f, a, UMath.Vector3Up);
+            if (UMath.Abs(off) < 0.25f) return;
+            if (UMath.Abs(off) > s.KneelDrift) s.KneelDrift = UMath.Abs(off);
+            try { mc.ApplyRotation(Quaternion.AngleAxis(off, UMath.Vector3Up) * mc.TransformRotation); } catch { return; }
+            if (!s.KneelDriftLogged && UMath.Abs(off) > 2f && Settings.LogKneel.Value)
             {
                 s.KneelDriftLogged = true;
                 Log(s, $"kneel: his body turned {off:+0;-0} deg off the way his knees point ({s.Kneel}); held on his knees (no turn over planted feet)");
@@ -827,7 +828,7 @@ namespace Mercy
         {
             why = null;
             float yaw = s.Bot.Transform.Original.eulerAngles.y;
-            float moved = s.KneelYawAt > 0f ? Mathf.Abs(Mathf.DeltaAngle(s.KneelYawPrev, yaw)) : 0f;
+            float moved = s.KneelYawAt > 0f ? UMath.Abs(UMath.DeltaAngle(s.KneelYawPrev, yaw)) : 0f;
             s.KneelYawPrev = yaw;
             bool first = s.KneelYawAt <= 0f;
             s.KneelYawAt = now;
@@ -858,15 +859,15 @@ namespace Mercy
         private static float FaceOff(SurrenderState s)
         {
             Vector3 f = s.Bot.Transform.Original.forward; f.y = 0f;
-            if (f.sqrMagnitude < 1e-4f) return 0f;
-            return Vector3.SignedAngle(f, s.KneelFaceDir, Vector3.up);
+            if (UMath.SqrMagnitude(f) < 1e-4f) return 0f;
+            return Vector3.SignedAngle(f, s.KneelFaceDir, UMath.Vector3Up);
         }
 
         private static bool FacingSettled(SurrenderState s, float now)
         {
             if (!s.KneelFaceSet) return true;
             if (s.KneelFaceSince < 0f) s.KneelFaceSince = now;
-            float off = Mathf.Abs(FaceOff(s));
+            float off = UMath.Abs(FaceOff(s));
             if (off <= FaceTolerance)
             {
                 if (s.KneelFaceSince >= 0f && !s.KneelFaceLogged)
@@ -944,9 +945,9 @@ namespace Mercy
             {
                 var h = hc.GetBodyPartHealth(LegParts[i]);
                 float frac = h.Maximum > 0f ? h.Current / h.Maximum : 1f;
-                float hurt = Mathf.Clamp01((1f - frac) * 0.6f);
-                if (hc.FindActiveEffect<EFT.HealthSystem.IHeavyBleeding>(LegParts[i]) != null) hurt = Mathf.Max(hurt, 0.4f);
-                if (hc.IsBodyPartBroken(LegParts[i])) hurt = Mathf.Max(hurt, 0.7f);
+                float hurt = UMath.Clamp01((1f - frac) * 0.6f);
+                if (hc.FindActiveEffect<EFT.HealthSystem.IHeavyBleeding>(LegParts[i]) != null) hurt = UMath.Max(hurt, 0.4f);
+                if (hc.IsBodyPartBroken(LegParts[i])) hurt = UMath.Max(hurt, 0.7f);
                 if (hc.IsBodyPartDestroyed(LegParts[i])) hurt = 1f;
                 s.KneelLegHurt[i] = hurt;
                 s.KneelArmBad[i] = hc.IsBodyPartBroken(ArmParts[i]) || hc.IsBodyPartDestroyed(ArmParts[i]);
@@ -981,38 +982,38 @@ namespace Mercy
             Player bot = s.Bot;
             Vector3 o = s.KneelSearchFrom;
             Vector3 f0 = bot.Transform.Original.forward; f0.y = 0f;
-            if (f0.sqrMagnitude < 1e-4f) f0 = Vector3.forward;
+            if (UMath.SqrMagnitude(f0) < 1e-4f) f0 = UMath.Vector3Forward;
             f0.Normalize();
             Player captor = s.Captor;
             bool seen = s.CaptorSeen && Perception.Alive(captor);
             Vector3 threat = seen ? captor.Position : s.CaptorLastSeen;
-            Vector3 threatEye = seen ? Perception.Eye(captor) : threat + Vector3.up * 1.5f;
+            Vector3 threatEye = seen ? Perception.Eye(captor) : UMath.Add(threat, UMath.Mul(UMath.Vector3Up, 1.5f));
             float radius = Settings.KneelSpotRadius.Value;
             int total = SpotRings.Length * SpotAngles;
-            int end = Mathf.Min(total, s.KneelSearchI + SpotPerFrame);
+            int end = UMath.Min(total, s.KneelSearchI + SpotPerFrame);
             for (; s.KneelSearchI < end; s.KneelSearchI++)
             {
                 int ring = s.KneelSearchI / SpotAngles, k = s.KneelSearchI % SpotAngles;
                 // 0, +45, -45, +90, -90, ... from his right: sideways first, then front and back.
                 float ang = 90f + ((k + 1) / 2) * 45f * (k % 2 == 0 ? 1f : -1f);
-                Vector3 want = o + Quaternion.AngleAxis(ang, Vector3.up) * f0 * (SpotRings[ring] * radius);
+                Vector3 want = UMath.Add(o, UMath.Mul(Quaternion.AngleAxis(ang, UMath.Vector3Up) * f0, (SpotRings[ring] * radius)));
                 if (!UnityEngine.AI.NavMesh.SamplePosition(want, out UnityEngine.AI.NavMeshHit hit, 0.35f, UnityEngine.AI.NavMesh.AllAreas)) continue;
                 Vector3 c = hit.position;
-                if (Mathf.Abs(c.y - o.y) > 0.3f || (c - o).sqrMagnitude < 0.15f * 0.15f) continue;
-                if (threat != Vector3.zero && (threat - c).sqrMagnitude < 1.5f * 1.5f) continue;
-                Vector3 f = threat != Vector3.zero ? threat - c : f0;
+                if (UMath.Abs(c.y - o.y) > 0.3f || UMath.SqrMagnitude((UMath.Sub(c, o))) < 0.15f * 0.15f) continue;
+                if (UMath.Neq(threat, UMath.Vector3Zero) && UMath.SqrMagnitude((UMath.Sub(threat, c))) < 1.5f * 1.5f) continue;
+                Vector3 f = UMath.Neq(threat, UMath.Vector3Zero) ? UMath.Sub(threat, c) : f0;
                 f.y = 0f;
-                if (f.sqrMagnitude < 1e-4f) f = f0;
+                if (UMath.SqrMagnitude(f) < 1e-4f) f = f0;
                 f.Normalize();
-                Vector3 r = Vector3.Cross(Vector3.up, f);
+                Vector3 r = UMath.Cross(UMath.Vector3Up, f);
                 // Compliance: he doesn't step out of his captor's sight to kneel.
-                if (seen && !Perception.LineClear(c + Vector3.up * 1.3f, threatEye)) continue;
-                if (Physics.CheckCapsule(c + Vector3.up * 0.45f, c + Vector3.up * 1.6f, 0.25f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore)) continue;
+                if (seen && !Perception.LineClear(UMath.Add(c, UMath.Mul(UMath.Vector3Up, 1.3f)), threatEye)) continue;
+                if (Physics.CheckCapsule(UMath.Add(c, UMath.Mul(UMath.Vector3Up, 0.45f)), UMath.Add(c, UMath.Mul(UMath.Vector3Up, 1.6f)), 0.25f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore)) continue;
                 if (!Fits(s, c, f, r, s.KneelScratch, out _)) continue;
                 if (!Perception.PathTo(bot.Position, c, out Vector3[] corners, out _)) continue;
                 float len = 0f;
-                for (int i = 1; i < corners.Length; i++) len += Vector3.Distance(corners[i - 1], corners[i]);
-                if (len > 2.5f * Vector3.Distance(bot.Position, c) + 1f) continue;
+                for (int i = 1; i < corners.Length; i++) len += UMath.Distance(corners[i - 1], corners[i]);
+                if (len > 2.5f * UMath.Distance(bot.Position, c) + 1f) continue;
                 s.KneelSearchI = -1;
                 s.KneelSpot = c;
                 s.KneelSpotMoving = true;
@@ -1021,7 +1022,7 @@ namespace Mercy
                 s.KneelSpotProgress = bot.Position;
                 s.KneelSpotProgressAt = Time.time;
                 s.KneelWaitSince = 0f;
-                Log(s, $"kneel: steps {Vector3.Distance(bot.Position, c):0.0} m to a spot with room (here: {s.KneelSearchWhy}), hands up; walk {s.KneelMoves} of {MaxSpotMoves}");
+                Log(s, $"kneel: steps {UMath.Distance(bot.Position, c):0.0} m to a spot with room (here: {s.KneelSearchWhy}), hands up; walk {s.KneelMoves} of {MaxSpotMoves}");
                 return;
             }
             if (s.KneelSearchI < total) return;   // more candidates next frame
@@ -1034,8 +1035,8 @@ namespace Mercy
         private static void SpotWalk(SurrenderState s, float now)
         {
             Player bot = s.Bot;
-            Vector3 d = s.KneelSpot - bot.Position; d.y = 0f;
-            if (d.magnitude <= SpotArrive)
+            Vector3 d = UMath.Sub(s.KneelSpot, bot.Position); d.y = 0f;
+            if (UMath.Magnitude(d) <= SpotArrive)
             {
                 s.KneelSpotMoving = false;
                 s.KneelCheckAt = now + 0.35f;   // stop and turn to his captor first
@@ -1043,7 +1044,7 @@ namespace Mercy
                 if (Settings.VerboseLogs.Value) Log(s, "kneel: at the new spot");
                 return;
             }
-            if ((bot.Position - s.KneelSpotProgress).sqrMagnitude > 0.15f * 0.15f) { s.KneelSpotProgress = bot.Position; s.KneelSpotProgressAt = now; }
+            if (UMath.SqrMagnitude((UMath.Sub(bot.Position, s.KneelSpotProgress))) > 0.15f * 0.15f) { s.KneelSpotProgress = bot.Position; s.KneelSpotProgressAt = now; }
             string why = now - s.KneelSpotProgressAt > SpotStall ? "stuck on the way" : now - s.KneelSpotSince > SpotLimit ? "took too long" : null;
             if (why != null) SpotFailed(s, why);
         }
@@ -1080,10 +1081,10 @@ namespace Mercy
             rig = new KneelRig { Pelvis = pelvis, Head = head };
             rig.Legs[0] = l;
             rig.Legs[1] = r;
-            Vector3 hips = r.Hip.position - l.Hip.position;
-            rig.HipHalfWidth = Mathf.Clamp(hips.magnitude * 0.5f, 0.05f, 0.15f);
-            rig.TorsoLength = Mathf.Clamp(Vector3.Distance(head.position, (l.Hip.position + r.Hip.position) * 0.5f), 0.5f, 0.9f);
-            if (Vector3.Dot(hips, p.Transform.Original.right) < 0f)
+            Vector3 hips = UMath.Sub(r.Hip.position, l.Hip.position);
+            rig.HipHalfWidth = UMath.Clamp(UMath.Magnitude(hips) * 0.5f, 0.05f, 0.15f);
+            rig.TorsoLength = UMath.Clamp(UMath.Distance(head.position, UMath.Mul((UMath.Add(l.Hip.position, r.Hip.position)), 0.5f)), 0.5f, 0.9f);
+            if (UMath.Dot(hips, p.Transform.Original.right) < 0f)
                 MercyPlugin.Log.LogWarning($"Kneel rig: {p.Profile?.Nickname}'s left hip is on his right (mirrored rig?); kneeling may look wrong");
             Transform lp = b.LeftPalm, rp = b.RightPalm;
             rig.Middle[0] = lp != null ? FindDeep(lp, "Base HumanLDigit31", 1) : null;
@@ -1122,9 +1123,9 @@ namespace Mercy
             var leg = new KneelLeg
             {
                 Hip = hip, Knee = knee, Foot = foot, Toe = toe, Side = sign,
-                Thigh = Vector3.Distance(hip.position, knee.position),
-                Shin = Vector3.Distance(knee.position, foot.position),
-                FootLen = Vector3.Distance(foot.position, toe.position)
+                Thigh = UMath.Distance(hip.position, knee.position),
+                Shin = UMath.Distance(knee.position, foot.position),
+                FootLen = UMath.Distance(foot.position, toe.position)
             };
             if (leg.Thigh < 0.25f || leg.Thigh > 0.7f || leg.Shin < 0.25f || leg.Shin > 0.7f || leg.FootLen < 0.05f)
             { why = $"rig: unexpected {side} leg (thigh {leg.Thigh:0.00} m, shin {leg.Shin:0.00} m)"; return null; }
@@ -1158,9 +1159,9 @@ namespace Mercy
             o = p.Position;
             f = p.Transform.Original.forward;
             f.y = 0f;
-            if (f.sqrMagnitude < 1e-4f) f = Vector3.forward;
+            if (UMath.SqrMagnitude(f) < 1e-4f) f = UMath.Vector3Forward;
             f.Normalize();
-            r = Vector3.Cross(Vector3.up, f);
+            r = UMath.Cross(UMath.Vector3Up, f);
         }
 
         // The frame his legs are solved in: where he knelt, facing the way his knees point
@@ -1170,12 +1171,12 @@ namespace Mercy
         {
             Frame(p, out o, out f, out r);
             Vector3 a = s.KneelAnchorFwd; a.y = 0f;
-            if (a.sqrMagnitude < 0.5f) return;
-            f = a.normalized;
-            r = Vector3.Cross(Vector3.up, f);
+            if (UMath.SqrMagnitude(a) < 0.5f) return;
+            f = UMath.Normalized(a);
+            r = UMath.Cross(UMath.Vector3Up, f);
         }
 
-        private static float AnkleHeight(KneelLeg leg) => ToeHeight + leg.FootLen * Mathf.Cos(ToeTuck);
+        private static float AnkleHeight(KneelLeg leg) => ToeHeight + leg.FootLen * UMath.Cos(ToeTuck);
 
         private static float Tilt(SurrenderState s) => (Settings.KneelThighAngle.Value + s.KneelThighOff) * Mathf.Deg2Rad;
 
@@ -1184,10 +1185,9 @@ namespace Mercy
         {
             KneelRig rig = s.Rig;
             KneelLeg leg = rig.Legs[i];
-            knee = o + r * (leg.Side * (rig.HipHalfWidth + Settings.KneeSpread.Value + s.KneelSpreadOff)) +
-                   f * (Settings.KneelHipsForward.Value + leg.Thigh * Mathf.Sin(Tilt(s)));
+            knee = UMath.Add(UMath.Add(o, UMath.Mul(r, (leg.Side * (rig.HipHalfWidth + Settings.KneeSpread.Value + s.KneelSpreadOff)))), UMath.Mul(f, (Settings.KneelHipsForward.Value + leg.Thigh * UMath.Sin(Tilt(s)))));
             float dy = AnkleHeight(leg) - Settings.KneeHeight.Value;
-            foot = knee - f * Mathf.Sqrt(Mathf.Max(0.01f, leg.Shin * leg.Shin - dy * dy));
+            foot = UMath.Sub(knee, UMath.Mul(f, UMath.Sqrt(UMath.Max(0.01f, leg.Shin * leg.Shin - dy * dy))));
         }
 
         private static readonly string[] PartNames = { "left knee", "right knee", "left foot", "right foot" };
@@ -1206,7 +1206,7 @@ namespace Mercy
         {
             int mask = LayersMaskController.HighPolyWithTerrainMask;
             float maxStep = Settings.KneelMaxStep.Value;
-            float minUp = Mathf.Cos(Settings.KneelMaxSlope.Value * Mathf.Deg2Rad);
+            float minUp = UMath.Cos(Settings.KneelMaxSlope.Value * Mathf.Deg2Rad);
             for (int i = 0; i < 2; i++)
             {
                 Layout(s, i, o, f, r, out Vector3 knee, out Vector3 foot);
@@ -1214,11 +1214,11 @@ namespace Mercy
                 {
                     int slot = i + 2 * j;
                     Vector3 at = j == 0 ? knee : foot;
-                    if (!Physics.Raycast(at + Vector3.up * 0.6f, Vector3.down, out RaycastHit hit, 0.6f + maxStep + 0.3f, mask, QueryTriggerInteraction.Ignore))
+                    if (!Physics.Raycast(UMath.Add(at, UMath.Mul(UMath.Vector3Up, 0.6f)), UMath.Vector3Down, out RaycastHit hit, 0.6f + maxStep + 0.3f, mask, QueryTriggerInteraction.Ignore))
                     { why = $"no ground under his {PartNames[slot]}"; return false; }
                     float dy = hit.point.y - o.y;
-                    if (Mathf.Abs(dy) > maxStep) { why = $"uneven ground under his {PartNames[slot]} ({dy:+0.00;-0.00} m: a step, stairs or a ledge)"; return false; }
-                    if (hit.normal.y < minUp) { why = $"{Mathf.Acos(Mathf.Clamp01(hit.normal.y)) * Mathf.Rad2Deg:0} deg slope under his {PartNames[slot]}"; return false; }
+                    if (UMath.Abs(dy) > maxStep) { why = $"uneven ground under his {PartNames[slot]} ({dy:+0.00;-0.00} m: a step, stairs or a ledge)"; return false; }
+                    if (hit.normal.y < minUp) { why = $"{UMath.Acos(UMath.Clamp01(hit.normal.y)) * Mathf.Rad2Deg:0} deg slope under his {PartNames[slot]}"; return false; }
                     ground[slot] = dy;
                 }
             }
@@ -1242,24 +1242,24 @@ namespace Mercy
             for (int i = 0; i < 2; i++)
             {
                 Layout(s, i, o, f, r, out Vector3 knee, out Vector3 foot);
-                Vector3 up = Vector3.up * (Settings.KneeHeight.Value + 0.08f);
-                if (Blocked(Physics.OverlapCapsuleNonAlloc(knee + up, foot - f * 0.12f + up, 0.07f, Hits, mask, QueryTriggerInteraction.Ignore), out string what))
+                Vector3 up = UMath.Mul(UMath.Vector3Up, (Settings.KneeHeight.Value + 0.08f));
+                if (Blocked(Physics.OverlapCapsuleNonAlloc(UMath.Add(knee, up), UMath.Add(UMath.Sub(foot, UMath.Mul(f, 0.12f)), up), 0.07f, Hits, mask, QueryTriggerInteraction.Ignore), out string what))
                 { why = $"{what} where his {(i == 0 ? "left" : "right")} shin goes"; return false; }
             }
-            float hipY = Settings.KneeHeight.Value + rig.Legs[0].Thigh * Mathf.Cos(Tilt(s));
+            float hipY = Settings.KneeHeight.Value + rig.Legs[0].Thigh * UMath.Cos(Tilt(s));
             float headY = hipY + rig.TorsoLength;
             for (int side = -1; side <= 1; side += 2)
             {
-                Vector3 elbow = o + r * (side * 0.42f * Settings.ElbowsOut.Value) + f * 0.08f + Vector3.up * (headY - 0.02f);
+                Vector3 elbow = UMath.Add(UMath.Add(UMath.Add(o, UMath.Mul(r, (side * 0.42f * Settings.ElbowsOut.Value))), UMath.Mul(f, 0.08f)), UMath.Mul(UMath.Vector3Up, (headY - 0.02f)));
                 if (Blocked(Physics.OverlapSphereNonAlloc(elbow, 0.1f, Hits, mask, QueryTriggerInteraction.Ignore), out string what))
                 { why = $"{what} at his {(side < 0 ? "left" : "right")} elbow"; return false; }
             }
             Kit(bot, out bool pack, out bool vest, out bool helmet);
             float body = 0.16f + (vest ? 0.03f : 0f);
             float top = headY + 0.12f + (helmet ? 0.04f : 0f);
-            if (Blocked(Physics.OverlapCapsuleNonAlloc(o + Vector3.up * (hipY + 0.2f), o + Vector3.up * top, body, Hits, mask, QueryTriggerInteraction.Ignore), out string torso))
+            if (Blocked(Physics.OverlapCapsuleNonAlloc(UMath.Add(o, UMath.Mul(UMath.Vector3Up, (hipY + 0.2f))), UMath.Add(o, UMath.Mul(UMath.Vector3Up, top)), body, Hits, mask, QueryTriggerInteraction.Ignore), out string torso))
             { why = $"{torso} in the way of his kneeling body{(vest ? " and vest" : "")}"; return false; }
-            if (pack && Blocked(Physics.OverlapCapsuleNonAlloc(o - f * 0.26f + Vector3.up * (hipY + 0.15f), o - f * 0.26f + Vector3.up * (headY - 0.2f), 0.13f, Hits, mask, QueryTriggerInteraction.Ignore), out string back))
+            if (pack && Blocked(Physics.OverlapCapsuleNonAlloc(UMath.Add(UMath.Sub(o, UMath.Mul(f, 0.26f)), UMath.Mul(UMath.Vector3Up, (hipY + 0.15f))), UMath.Add(UMath.Sub(o, UMath.Mul(f, 0.26f)), UMath.Mul(UMath.Vector3Up, (headY - 0.2f))), 0.13f, Hits, mask, QueryTriggerInteraction.Ignore), out string back))
             { why = $"{back} where his backpack goes"; return false; }
             why = null;
             return true;
@@ -1278,12 +1278,12 @@ namespace Mercy
         private static bool StepRoom(SurrenderState s, Vector3 o, Vector3 f, Vector3 r, int leg, float step, float[] ground)
         {
             float side = s.Rig.Legs[leg].Side;
-            Vector3 at = o + r * (side * 0.12f) + f * step;
+            Vector3 at = UMath.Add(UMath.Add(o, UMath.Mul(r, (side * 0.12f))), UMath.Mul(f, step));
             int mask = LayersMaskController.HighPolyWithTerrainMask;
-            if (Blocked(Physics.OverlapCapsuleNonAlloc(o + r * (side * 0.12f) + Vector3.up * 0.15f, at + Vector3.up * 0.15f, 0.08f, Hits, mask, QueryTriggerInteraction.Ignore), out _)) return false;
-            if (!Physics.Raycast(at + Vector3.up * 0.5f, Vector3.down, out RaycastHit hit, 0.5f + Settings.KneelMaxStep.Value + 0.3f, mask, QueryTriggerInteraction.Ignore)) return false;
+            if (Blocked(Physics.OverlapCapsuleNonAlloc(UMath.Add(UMath.Add(o, UMath.Mul(r, (side * 0.12f))), UMath.Mul(UMath.Vector3Up, 0.15f)), UMath.Add(at, UMath.Mul(UMath.Vector3Up, 0.15f)), 0.08f, Hits, mask, QueryTriggerInteraction.Ignore), out _)) return false;
+            if (!Physics.Raycast(UMath.Add(at, UMath.Mul(UMath.Vector3Up, 0.5f)), UMath.Vector3Down, out RaycastHit hit, 0.5f + Settings.KneelMaxStep.Value + 0.3f, mask, QueryTriggerInteraction.Ignore)) return false;
             float dy = hit.point.y - o.y;
-            if (Mathf.Abs(dy) > Settings.KneelMaxStep.Value) return false;
+            if (UMath.Abs(dy) > Settings.KneelMaxStep.Value) return false;
             ground[4 + leg] = dy;
             return true;
         }
@@ -1307,24 +1307,24 @@ namespace Mercy
             if (now < s.KneelCheckAt) return;
             Player bot = s.Bot;
             Vector3 f = bot.Transform.Original.forward; f.y = 0f;
-            bool moved = (bot.Position - s.KneelAnchor).sqrMagnitude > 0.15f * 0.15f ||
-                         (f.sqrMagnitude > 1e-4f && Vector3.Angle(f, s.KneelAnchorFwd) > 10f);
+            bool moved = UMath.SqrMagnitude((UMath.Sub(bot.Position, s.KneelAnchor))) > 0.15f * 0.15f ||
+                         (UMath.SqrMagnitude(f) > 1e-4f && Vector3.Angle(f, s.KneelAnchorFwd) > 10f);
             if (!moved) return;
             s.KneelCheckAt = now + 0.5f;
             // 1.1.1: carried off his knees (a player's video: a kneeling man slid around at running
             // pace). The pose keeps the legs folded wherever the root goes, so whatever walks him (a
             // mover path, another mod's layer) must stop, or the kneel ends and the legs walk.
-            Vector3 d = bot.Position - s.KneelAnchor; d.y = 0f;
-            if (Settings.StopLeftoverMove.Value && d.sqrMagnitude > WalkedOff * WalkedOff)
+            Vector3 d = UMath.Sub(bot.Position, s.KneelAnchor); d.y = 0f;
+            if (Settings.StopLeftoverMove.Value && UMath.SqrMagnitude(d) > WalkedOff * WalkedOff)
             {
                 BotOwner o = bot.AIData?.BotOwner;
                 string layer = "?";
                 try { if (o != null) layer = DrakiaXYZ.BigBrain.Brains.BrainManager.GetActiveLayerName(o) ?? "?"; } catch { }
                 bool path = o?.Mover != null && o.Mover.HasPathAndNoComplete;
-                bool input = bot.InputDirection.sqrMagnitude > 1e-4f;
+                bool input = UMath.SqrMagnitude(bot.InputDirection) > 1e-4f;
                 if (path) { try { o.StopMove(); o.SetTargetMoveSpeed(0f); } catch { } }
-                if (input) { try { bot.Move(Vector2.zero); } catch { } }
-                string what = $"moved {d.magnitude:0.0} m while on his knees ({(path ? "a mover path" : input ? "a held move input" : "nothing of his own moving him")}, active layer {layer})";
+                if (input) { try { bot.Move(UMath.Vector2Zero); } catch { } }
+                string what = $"moved {UMath.Magnitude(d):0.0} m while on his knees ({(path ? "a mover path" : input ? "a held move input" : "nothing of his own moving him")}, active layer {layer})";
                 MercyPlugin.Log.LogWarning($"{s.Name}: kneel: {what}");
                 Fallback(s, what);
                 StartRise(s, KneelRise.Compliant, what);
@@ -1341,12 +1341,12 @@ namespace Mercy
 
         // ---- pose (ArmPosePatch, after the animator and the game's IK) ----------------------
 
-        private static float Ss(float a, float b, float t) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(a, b, t));
+        private static float Ss(float a, float b, float t) => UMath.SmoothStep(0f, 1f, UMath.InverseLerp(a, b, t));
 
         private static float Bell(float a, float b, float t)
         {
             if (t <= a || t >= b) return 0f;
-            return Mathf.Sin(Mathf.PI * (t - a) / (b - a));
+            return UMath.Sin(Mathf.PI * (t - a) / (b - a));
         }
 
         // 0.24.0: which hand braces on the knee now (0 left, 1 right; -1 none) and how far (Fingers.cs
@@ -1371,19 +1371,19 @@ namespace Mercy
             float t = s.KneelT;
             float w = Ss(st.BraceOutA, st.BraceOutB, t) * (1f - Ss(st.BraceInA, st.BraceInB, t));
             if (w <= 0f) return 0f;
-            w *= Mathf.SmoothStep(0f, 1f, s.KneelBraceGate);
+            w *= UMath.SmoothStep(0f, 1f, s.KneelBraceGate);
             // Anything left when his legs are handed back fades with them (no snap at the end).
-            if (s.Kneel == KneelPhase.Standing) w *= s.KneelFade / Mathf.Max(0.01f, s.KneelFadeTotal);
+            if (s.Kneel == KneelPhase.Standing) w *= s.KneelFade / UMath.Max(0.01f, s.KneelFadeTotal);
             return w;
         }
 
         // Player._bodyupdated (protected): true on frames the body animator ran (also gates
         // ArmPosePatch as a whole).
-        internal static readonly AccessTools.FieldRef<Player, bool> BodyUpdated = AccessTools.FieldRefAccess<Player, bool>("_bodyupdated");
+        internal static bool BodyUpdated(Player p) => p._bodyupdated;
 
-        private static Vector3 Local(Vector3 p, Vector3 o, Vector3 f, Vector3 r) { Vector3 d = p - o; return new Vector3(Vector3.Dot(d, r), d.y, Vector3.Dot(d, f)); }
-        private static Vector3 World(Vector3 l, Vector3 o, Vector3 f, Vector3 r) => o + r * l.x + Vector3.up * l.y + f * l.z;
-        private static Vector3 WorldDir(Vector3 l, Vector3 f, Vector3 r) => r * l.x + Vector3.up * l.y + f * l.z;
+        private static Vector3 Local(Vector3 p, Vector3 o, Vector3 f, Vector3 r) { Vector3 d = UMath.Sub(p, o); return new Vector3(UMath.Dot(d, r), d.y, UMath.Dot(d, f)); }
+        private static Vector3 World(Vector3 l, Vector3 o, Vector3 f, Vector3 r) => UMath.Add(UMath.Add(UMath.Add(o, UMath.Mul(r, l.x)), UMath.Mul(UMath.Vector3Up, l.y)), UMath.Mul(f, l.z));
+        private static Vector3 WorldDir(Vector3 l, Vector3 f, Vector3 r) => UMath.Add(UMath.Add(UMath.Mul(r, l.x), UMath.Mul(UMath.Vector3Up, l.y)), UMath.Mul(f, l.z));
 
         // The standing pose the animator shows at the first frame down, body-local. Everything
         // is solved from it, so the crouch the game plays underneath never shows.
@@ -1397,9 +1397,9 @@ namespace Mercy
                 s.KneelRef[4 + i] = Local(leg.Foot.position, o, f, r);
                 s.KneelRef[6 + i] = Local(leg.Toe.position, o, f, r);
             }
-            Vector3 mid = (rig.Legs[0].Hip.position + rig.Legs[1].Hip.position) * 0.5f;
-            Vector3 spine = (rig.Head.position - mid).normalized;
-            s.KneelRefSpine = new Vector3(Vector3.Dot(spine, r), spine.y, Vector3.Dot(spine, f));
+            Vector3 mid = UMath.Mul((UMath.Add(rig.Legs[0].Hip.position, rig.Legs[1].Hip.position)), 0.5f);
+            Vector3 spine = UMath.Normalized((UMath.Sub(rig.Head.position, mid)));
+            s.KneelRefSpine = new Vector3(UMath.Dot(spine, r), spine.y, UMath.Dot(spine, f));
             s.KneelRefOk = true;
             MeasureLegAxes(s, rig, r);
         }
@@ -1416,11 +1416,11 @@ namespace Mercy
             {
                 KneelLeg leg = rig.Legs[i];
                 if (leg.Mid != null)
-                    for (int m = 0; m < leg.Mid.Length; m++) leg.MidRef[m] = leg.Mid[m] != null ? leg.Mid[m].localRotation : Quaternion.identity;
-                Vector3 th = leg.Knee.position - leg.Hip.position, sh = leg.Foot.position - leg.Knee.position, ft = leg.Toe.position - leg.Foot.position;
-                if (th.sqrMagnitude < 1e-4f || sh.sqrMagnitude < 1e-4f || ft.sqrMagnitude < 1e-6f) return;
-                Vector3 h = Vector3.Cross(th.normalized, sh.normalized);
-                if (h.magnitude < Mathf.Sin(4f * Mathf.Deg2Rad) || Vector3.Angle(h, r) > 35f) h = r;
+                    for (int m = 0; m < leg.Mid.Length; m++) leg.MidRef[m] = leg.Mid[m] != null ? leg.Mid[m].localRotation : UMath.QuaternionIdentity;
+                Vector3 th = UMath.Sub(leg.Knee.position, leg.Hip.position), sh = UMath.Sub(leg.Foot.position, leg.Knee.position), ft = UMath.Sub(leg.Toe.position, leg.Foot.position);
+                if (UMath.SqrMagnitude(th) < 1e-4f || UMath.SqrMagnitude(sh) < 1e-4f || UMath.SqrMagnitude(ft) < 1e-6f) return;
+                Vector3 h = UMath.Cross(UMath.Normalized(th), UMath.Normalized(sh));
+                if (UMath.Magnitude(h) < UMath.Sin(4f * Mathf.Deg2Rad) || Vector3.Angle(h, r) > 35f) h = r;
                 h.Normalize();
                 SetAxes(s, 3 * i, leg.Hip, th, h);
                 SetAxes(s, 3 * i + 1, leg.Knee, sh, h);
@@ -1431,20 +1431,20 @@ namespace Mercy
 
         private static void SetAxes(SurrenderState s, int k, Transform bone, Vector3 along, Vector3 hinge)
         {
-            Vector3 a = along.normalized;
+            Vector3 a = UMath.Normalized(along);
             Vector3 h = Vector3.ProjectOnPlane(hinge, a);
-            if (h.sqrMagnitude < 1e-6f) h = Vector3.ProjectOnPlane(Vector3.up, a);
+            if (UMath.SqrMagnitude(h) < 1e-6f) h = Vector3.ProjectOnPlane(UMath.Vector3Up, a);
             Quaternion inv = Quaternion.Inverse(bone.rotation);
             s.KneelLegAlong[k] = inv * a;
-            s.KneelLegHinge[k] = inv * h.normalized;
+            s.KneelLegHinge[k] = inv * UMath.Normalized(h);
         }
 
         // A leg bone pointed along dir with its measured hinge on `hinge`, blended by w.
         private static void PoseBone(SurrenderState s, int k, Transform bone, Vector3 dir, Vector3 hinge, float w)
         {
-            if (dir.sqrMagnitude < 1e-6f) return;
+            if (UMath.SqrMagnitude(dir) < 1e-6f) return;
             Vector3 h = Vector3.ProjectOnPlane(hinge, dir);
-            if (h.sqrMagnitude < 1e-6f) return;
+            if (UMath.SqrMagnitude(h) < 1e-6f) return;
             Quaternion want = Quaternion.LookRotation(dir, h) * Quaternion.Inverse(Quaternion.LookRotation(s.KneelLegAlong[k], s.KneelLegHinge[k]));
             bone.rotation = Quaternion.Slerp(bone.rotation, want, w);
         }
@@ -1468,7 +1468,7 @@ namespace Mercy
                 CaptureRef(s, rig, o, f, r);
             }
             float t = s.KneelT;
-            float w = (s.Kneel != KneelPhase.Standing ? 1f : s.KneelFade / Mathf.Max(0.01f, s.KneelFadeTotal)) * Settings.KneelStrength.Value;
+            float w = (s.Kneel != KneelPhase.Standing ? 1f : s.KneelFade / UMath.Max(0.01f, s.KneelFadeTotal)) * Settings.KneelStrength.Value;
             if (w <= 0.0005f) return;
 
             // Hips from his body's frame; knees, feet and toes from the feet's frame (they differ
@@ -1493,44 +1493,44 @@ namespace Mercy
             s.KneelPelvisYaw = 0f;
             if (!Off(KneelPoseIsolate.PelvisSquare) && sq > 0f)
             {
-                Vector3 hl = rig.Legs[1].Hip.position - rig.Legs[0].Hip.position; hl.y = 0f;
-                if (hl.sqrMagnitude > 1e-4f)
+                Vector3 hl = UMath.Sub(rig.Legs[1].Hip.position, rig.Legs[0].Hip.position); hl.y = 0f;
+                if (UMath.SqrMagnitude(hl) > 1e-4f)
                 {
-                    float yaw = Mathf.Clamp(Vector3.SignedAngle(hl, r, Vector3.up), -60f, 60f);
+                    float yaw = UMath.Clamp(Vector3.SignedAngle(hl, r, UMath.Vector3Up), -60f, 60f);
                     s.KneelPelvisYaw = yaw;
-                    rig.Pelvis.rotation = Quaternion.AngleAxis(yaw * sq, Vector3.up) * rig.Pelvis.rotation;
+                    rig.Pelvis.rotation = Quaternion.AngleAxis(yaw * sq, UMath.Vector3Up) * rig.Pelvis.rotation;
                 }
             }
 
             // Torso: from his standing lean to kneeling upright (with his own small lean), a
             // forward lean in the middle of the move, more while a hand pushes on his knee.
-            Vector3 liveMid = (rig.Legs[0].Hip.position + rig.Legs[1].Hip.position) * 0.5f;
-            Vector3 live = rig.Head.position - liveMid;
-            if (live.sqrMagnitude > 1e-4f)
+            Vector3 liveMid = UMath.Mul((UMath.Add(rig.Legs[0].Hip.position, rig.Legs[1].Hip.position)), 0.5f);
+            Vector3 live = UMath.Sub(rig.Head.position, liveMid);
+            if (UMath.SqrMagnitude(live) > 1e-4f)
             {
                 Vector3 refUp = WorldDir(s.KneelRefSpine, f, r);
-                Vector3 kneelUp = Quaternion.AngleAxis(Settings.KneelLean.Value + s.KneelLeanOff + s.KVarLean, r) * Vector3.up;
+                Vector3 kneelUp = Quaternion.AngleAxis(Settings.KneelLean.Value + s.KneelLeanOff + s.KVarLean, r) * UMath.Vector3Up;
                 Vector3 want = Vector3.Slerp(refUp, kneelUp, Ss(st.LeadA, st.TrailB, t));
                 float bump = st.LeanDeg * Settings.KneelLeanScale.Value * Bell(st.LeanA, st.LeanB, t) + BraceLean * BraceWeight(s);
                 want = Quaternion.AngleAxis(bump, r) * want;
                 // Idle weight shift: hips to one side, the upper body leans a touch the other way.
                 if (shift != 0f) want = Quaternion.AngleAxis(shift * 40f, f) * want;
-                Vector3 liveDir = live.normalized;
+                Vector3 liveDir = UMath.Normalized(live);
                 rig.Pelvis.rotation = Quaternion.FromToRotation(liveDir, Vector3.Slerp(liveDir, want, w)) * rig.Pelvis.rotation;
             }
 
             // Pelvis: from his standing height down to kneeling height over the lead window.
-            Vector3 hipsNow = (rig.Legs[0].Hip.position + rig.Legs[1].Hip.position) * 0.5f;
+            Vector3 hipsNow = UMath.Mul((UMath.Add(rig.Legs[0].Hip.position, rig.Legs[1].Hip.position)), 0.5f);
             float gK = o.y + 0.5f * (s.KneelGround[0] + s.KneelGround[1]);
             float thigh = 0.5f * (rig.Legs[0].Thigh + rig.Legs[1].Thigh);
             // 0.25.0: the variant moves the hips along the arc that keeps the thigh reaching the same
             // knee point (Layout's, from the base tilt): back and down when settled, forward when tense.
             float tiltB = TiltBody(s);
-            Vector3 kneelHips = o + f * (Settings.KneelHipsForward.Value + thigh * (Mathf.Sin(Tilt(s)) - Mathf.Sin(tiltB)));
-            kneelHips.y = gK + Settings.KneeHeight.Value + thigh * Mathf.Cos(tiltB);
-            Vector3 refMid = (RH[0] + RH[1]) * 0.5f;
-            Vector3 wantHips = Vector3.Lerp(refMid, kneelHips, Ss(st.LeadA, st.LeadB, t)) + r * shift;
-            rig.Pelvis.position += Vector3.Lerp(hipsNow, wantHips, w) - hipsNow;
+            Vector3 kneelHips = UMath.Add(o, UMath.Mul(f, (Settings.KneelHipsForward.Value + thigh * (UMath.Sin(Tilt(s)) - UMath.Sin(tiltB)))));
+            kneelHips.y = gK + Settings.KneeHeight.Value + thigh * UMath.Cos(tiltB);
+            Vector3 refMid = UMath.Mul((UMath.Add(RH[0], RH[1])), 0.5f);
+            Vector3 wantHips = UMath.Add(UMath.Lerp(refMid, kneelHips, Ss(st.LeadA, st.LeadB, t)), UMath.Mul(r, shift));
+            rig.Pelvis.position = UMath.Add(rig.Pelvis.position, UMath.Sub(UMath.Lerp(hipsNow, wantHips, w), hipsNow));
 
             rig.Head.rotation = Quaternion.Slerp(rig.Head.rotation, headRot, w);
 
@@ -1548,7 +1548,7 @@ namespace Mercy
                 float k = i == s.KneelLead ? Ss(st.LeadA, st.LeadB, t) : Ss(st.TrailA, st.TrailB, t);
                 // The front foot steps forward (a lifted arc) during the lead window.
                 float stepW = i == trail ? Ss(st.LeadA, st.LeadA + 0.6f * (st.LeadB - st.LeadA), t) : 0f;
-                Vector3 planted = RF[i] + fF * (s.KneelStepNow * stepW) + Vector3.up * (StepLift * Mathf.Sin(Mathf.PI * stepW) + s.KneelGround[4 + i] * stepW);
+                Vector3 planted = UMath.Add(UMath.Add(RF[i], UMath.Mul(fF, (s.KneelStepNow * stepW))), UMath.Mul(UMath.Vector3Up, (StepLift * UMath.Sin(Mathf.PI * stepW) + s.KneelGround[4 + i] * stepW)));
                 SolveLeg(s, rig, i, k, w, oF, fF, rF, planted);
             }
         }
@@ -1559,20 +1559,20 @@ namespace Mercy
         {
             PlayerBones b = p.PlayerBones;
             if (b?.Upperarms == null || b.Upperarms.Length < 2 || b.Upperarms[0] == null || b.Upperarms[1] == null) return;
-            Vector3 sl = b.Upperarms[1].position - b.Upperarms[0].position;
-            if (Vector3.Dot(sl, r) < 0f) sl = -sl;
-            Vector3 hl = rig.Legs[1].Hip.position - rig.Legs[0].Hip.position;
+            Vector3 sl = UMath.Sub(b.Upperarms[1].position, b.Upperarms[0].position);
+            if (UMath.Dot(sl, r) < 0f) sl = UMath.Neg(sl);
+            Vector3 hl = UMath.Sub(rig.Legs[1].Hip.position, rig.Legs[0].Hip.position);
             sl.y = 0f; hl.y = 0f;
-            if (sl.sqrMagnitude < 1e-4f || hl.sqrMagnitude < 1e-4f) return;
-            float yaw = Mathf.Clamp(Vector3.SignedAngle(sl, hl, Vector3.up), -60f, 60f);
+            if (UMath.SqrMagnitude(sl) < 1e-4f || UMath.SqrMagnitude(hl) < 1e-4f) return;
+            float yaw = UMath.Clamp(Vector3.SignedAngle(sl, hl, UMath.Vector3Up), -60f, 60f);
             s.KneelChestYaw = yaw;
             Transform low = b.Spine1, high = b.Spine3?.Original, neck = b.Neck;
             if (low == null) return;
-            Vector3 axis = Vector3.up;
+            Vector3 axis = UMath.Vector3Up;
             if (neck != null)
             {
-                Vector3 v = neck.position - low.position;
-                if (v.sqrMagnitude > 1e-4f && Vector3.Angle(v, Vector3.up) < 50f) axis = v.normalized;
+                Vector3 v = UMath.Sub(neck.position, low.position);
+                if (UMath.SqrMagnitude(v) > 1e-4f && Vector3.Angle(v, UMath.Vector3Up) < 50f) axis = UMath.Normalized(v);
             }
             float a = yaw * sq;
             if (high != null && high != low && high.IsChildOf(low))
@@ -1592,7 +1592,7 @@ namespace Mercy
             MovementContext mc = p.MovementContext;
             float h2b = mc != null ? mc.HandsToBodyAngle : 0f;
             Vector3 a = s.KneelAnchorFwd; a.y = 0f;
-            float root = a.sqrMagnitude > 1e-4f ? Vector3.SignedAngle(a, f, Vector3.up) : 0f;
+            float root = UMath.SqrMagnitude(a) > 1e-4f ? Vector3.SignedAngle(a, f, UMath.Vector3Up) : 0f;
             PresenceState look = s.Look;
             MercyPlugin.Log.LogInfo($"{s.Name}: pose: {s.Kneel} t {s.KneelT:0.00}; game look-to-body {h2b:+0;-0;0} deg (animated trunk twist follows this), " +
                 $"root {root:+0;-0;0} deg from where he knelt; hips squared by {s.KneelPelvisYaw:+0;-0;0}, chest by {s.KneelChestYaw:+0;-0;0} deg; " +
@@ -1608,35 +1608,35 @@ namespace Mercy
             float kneeH = Settings.KneeHeight.Value, ankleH = AnkleHeight(leg);
 
             // Planted: his standing foot (or the stepped one), the knee bending the way it did.
-            Vector3 hint = Perp(RK[i] - RHF[i], RF[i] - RHF[i], f);
+            Vector3 hint = Perp(UMath.Sub(RK[i], RHF[i]), UMath.Sub(RF[i], RHF[i]), f);
             TwoBone(hip, planted, leg.Thigh, leg.Shin, hint, out Vector3 kneeP, out Vector3 footP);
-            Vector3 thighP = (kneeP - hip).normalized;
-            Vector3 shinP = (footP - kneeP).normalized;
-            Vector3 toeP = RT[i] - RF[i];
-            toeP = toeP.sqrMagnitude > 1e-6f ? toeP.normalized : f;
+            Vector3 thighP = UMath.Normalized((UMath.Sub(kneeP, hip)));
+            Vector3 shinP = UMath.Normalized((UMath.Sub(footP, kneeP)));
+            Vector3 toeP = UMath.Sub(RT[i], RF[i]);
+            toeP = UMath.SqrMagnitude(toeP) > 1e-6f ? UMath.Normalized(toeP) : f;
 
             // Kneeling: knee on the ground ahead of the hip, shin back, toes tucked under. (Not
             // instep-down: that turns the foot through pointing straight down near the ground.)
             Layout(s, i, o, f, r, out Vector3 kneeK, out _);
             kneeK.y = gK + kneeH;
-            Vector3 thighK = (kneeK - hip).normalized;
-            float dy = Mathf.Clamp((gF + ankleH) - (gK + kneeH), -0.8f * leg.Shin, 0.8f * leg.Shin);
-            Vector3 shinK = (-f * Mathf.Sqrt(leg.Shin * leg.Shin - dy * dy) + Vector3.up * dy).normalized;
-            Vector3 toeK = (f * Mathf.Sin(ToeTuck) - Vector3.up * Mathf.Cos(ToeTuck)).normalized;
+            Vector3 thighK = UMath.Normalized((UMath.Sub(kneeK, hip)));
+            float dy = UMath.Clamp((gF + ankleH) - (gK + kneeH), -0.8f * leg.Shin, 0.8f * leg.Shin);
+            Vector3 shinK = UMath.Normalized((UMath.Add(UMath.Mul(UMath.Neg(f), UMath.Sqrt(leg.Shin * leg.Shin - dy * dy)), UMath.Mul(UMath.Vector3Up, dy))));
+            Vector3 toeK = UMath.Normalized((UMath.Sub(UMath.Mul(f, UMath.Sin(ToeTuck)), UMath.Mul(UMath.Vector3Up, UMath.Cos(ToeTuck)))));
 
             Vector3 thighDir = Vector3.Slerp(thighP, thighK, k);
-            Vector3 knee = hip + thighDir * leg.Thigh;
+            Vector3 knee = UMath.Add(hip, UMath.Mul(thighDir, leg.Thigh));
             float kneeMin = gK + kneeH;
             if (knee.y < kneeMin && k > 0f) knee = OntoHeight(hip, thighDir, leg.Thigh, kneeMin, f);
 
             Vector3 shinDir = Vector3.Slerp(shinP, shinK, Ss(0f, 0.8f, k));
-            Vector3 foot = knee + shinDir * leg.Shin;
-            float footMin = gF + Mathf.Lerp(0.04f, ankleH, k);
-            if (foot.y < footMin) foot = OntoHeight(knee, shinDir, leg.Shin, footMin, -f);
+            Vector3 foot = UMath.Add(knee, UMath.Mul(shinDir, leg.Shin));
+            float footMin = gF + UMath.Lerp(0.04f, ankleH, k);
+            if (foot.y < footMin) foot = OntoHeight(knee, shinDir, leg.Shin, footMin, UMath.Neg(f));
 
             Vector3 toeDir = Vector3.Slerp(toeP, toeK, k);
-            Vector3 toe = foot + toeDir * leg.FootLen;
-            if (toe.y < gF + ToeHeight) toeDir = (OntoHeight(foot, toeDir, leg.FootLen, gF + ToeHeight, -f) - foot).normalized;
+            Vector3 toe = UMath.Add(foot, UMath.Mul(toeDir, leg.FootLen));
+            if (toe.y < gF + ToeHeight) toeDir = UMath.Normalized((UMath.Sub(OntoHeight(foot, toeDir, leg.FootLen, gF + ToeHeight, UMath.Neg(f)), foot)));
 
             if (s.KneelLegAxesOk && !Off(KneelPoseIsolate.LegHinge))
             {
@@ -1646,18 +1646,18 @@ namespace Mercy
                 if (leg.Mid != null)
                     for (int m = 0; m < leg.Mid.Length; m++)
                         if (leg.Mid[m] != null) leg.Mid[m].localRotation = Quaternion.Slerp(leg.Mid[m].localRotation, leg.MidRef[m], w);
-                Vector3 T = knee - hip, S = foot - knee;
-                Vector3 hn = Vector3.Cross(T.normalized, S.normalized);
-                if (hn.magnitude < 0.05f) hn = r;
-                else { hn.Normalize(); if (Vector3.Dot(hn, r) < 0f) hn = -hn; }
+                Vector3 T = UMath.Sub(knee, hip), S = UMath.Sub(foot, knee);
+                Vector3 hn = UMath.Cross(UMath.Normalized(T), UMath.Normalized(S));
+                if (UMath.Magnitude(hn) < 0.05f) hn = r;
+                else { hn.Normalize(); if (UMath.Dot(hn, r) < 0f) hn = UMath.Neg(hn); }
                 PoseBone(s, 3 * i, leg.Hip, T, hn, w);
-                PoseBone(s, 3 * i + 1, leg.Knee, foot - leg.Knee.position, hn, w);
+                PoseBone(s, 3 * i + 1, leg.Knee, UMath.Sub(foot, leg.Knee.position), hn, w);
                 PoseBone(s, 3 * i + 2, leg.Foot, toeDir, hn, w);
             }
             else
             {
-                ArmPose.Aim(leg.Hip, leg.Knee, knee - hip, w);
-                ArmPose.Aim(leg.Knee, leg.Foot, foot - knee, w);
+                ArmPose.Aim(leg.Hip, leg.Knee, UMath.Sub(knee, hip), w);
+                ArmPose.Aim(leg.Knee, leg.Foot, UMath.Sub(foot, knee), w);
                 ArmPose.Aim(leg.Foot, leg.Toe, toeDir, w);
             }
             s.KneelKneePos[i] = leg.Knee.position;
@@ -1673,21 +1673,21 @@ namespace Mercy
         private static Vector3 OntoHeight(Vector3 from, Vector3 dir, float length, float y, Vector3 fallback)
         {
             float dy = from.y - y;
-            if (dy >= length) return from + Vector3.down * length;
+            if (dy >= length) return UMath.Add(from, UMath.Mul(UMath.Vector3Down, length));
             Vector3 flat = dir; flat.y = 0f;
-            if (flat.sqrMagnitude < 1e-6f) { flat = fallback; flat.y = 0f; }
+            if (UMath.SqrMagnitude(flat) < 1e-6f) { flat = fallback; flat.y = 0f; }
             flat.Normalize();
-            return new Vector3(from.x, y, from.z) + flat * Mathf.Sqrt(Mathf.Max(0f, length * length - dy * dy));
+            return UMath.Add(new Vector3(from.x, y, from.z), UMath.Mul(flat, UMath.Sqrt(UMath.Max(0f, length * length - dy * dy))));
         }
 
         private static Vector3 Perp(Vector3 v, Vector3 axis, Vector3 fallback)
         {
-            if (axis.sqrMagnitude > 1e-6f)
+            if (UMath.SqrMagnitude(axis) > 1e-6f)
             {
-                Vector3 u = axis.normalized;
-                v -= u * Vector3.Dot(v, u);
+                Vector3 u = UMath.Normalized(axis);
+                v = UMath.Sub(v, UMath.Mul(u, UMath.Dot(v, u)));
             }
-            return v.sqrMagnitude > 1e-6f ? v.normalized : fallback;
+            return UMath.SqrMagnitude(v) > 1e-6f ? UMath.Normalized(v) : fallback;
         }
 
         // Shoulder-to-hand distance kept to what an elbow angle of 25 deg (fully folded) to 160 deg
@@ -1695,27 +1695,27 @@ namespace Mercy
         // real, bent elbow.
         internal static Vector3 ClampReach(Vector3 shoulder, Vector3 target, float a, float b)
         {
-            Vector3 d = target - shoulder;
-            float m = d.magnitude;
+            Vector3 d = UMath.Sub(target, shoulder);
+            float m = UMath.Magnitude(d);
             if (m < 1e-4f) return target;
-            float max = Mathf.Sqrt(a * a + b * b - 2f * a * b * Mathf.Cos(160f * Mathf.Deg2Rad));
-            float min = Mathf.Sqrt(a * a + b * b - 2f * a * b * Mathf.Cos(25f * Mathf.Deg2Rad));
-            float want = Mathf.Clamp(m, min, max);
-            return Mathf.Approximately(want, m) ? target : shoulder + d * (want / m);
+            float max = UMath.Sqrt(a * a + b * b - 2f * a * b * UMath.Cos(160f * Mathf.Deg2Rad));
+            float min = UMath.Sqrt(a * a + b * b - 2f * a * b * UMath.Cos(25f * Mathf.Deg2Rad));
+            float want = UMath.Clamp(m, min, max);
+            return UMath.Approximately(want, m) ? target : UMath.Add(shoulder, UMath.Mul(d, (want / m)));
         }
 
         internal static void TwoBone(Vector3 root, Vector3 target, float a, float b, Vector3 hint, out Vector3 joint, out Vector3 end)
         {
-            Vector3 axis = target - root;
-            float d = axis.magnitude;
-            Vector3 u = d > 1e-4f ? axis / d : Vector3.down;
-            d = Mathf.Clamp(d, Mathf.Abs(a - b) + 1e-3f, a + b - 1e-3f);
-            float cos = Mathf.Clamp((a * a + d * d - b * b) / (2f * a * d), -1f, 1f);
-            float sin = Mathf.Sqrt(1f - cos * cos);
-            Vector3 v = Perp(hint, u, Vector3.Cross(u, Vector3.up));
-            if (v.sqrMagnitude < 1e-6f) v = Vector3.forward;
-            joint = root + u * (a * cos) + v.normalized * (a * sin);
-            end = root + u * d;
+            Vector3 axis = UMath.Sub(target, root);
+            float d = UMath.Magnitude(axis);
+            Vector3 u = d > 1e-4f ? UMath.Div(axis, d) : UMath.Vector3Down;
+            d = UMath.Clamp(d, UMath.Abs(a - b) + 1e-3f, a + b - 1e-3f);
+            float cos = UMath.Clamp((a * a + d * d - b * b) / (2f * a * d), -1f, 1f);
+            float sin = UMath.Sqrt(1f - cos * cos);
+            Vector3 v = Perp(hint, u, UMath.Cross(u, UMath.Vector3Up));
+            if (UMath.SqrMagnitude(v) < 1e-6f) v = UMath.Vector3Forward;
+            joint = UMath.Add(UMath.Add(root, UMath.Mul(u, (a * cos))), UMath.Mul(UMath.Normalized(v), (a * sin)));
+            end = UMath.Add(root, UMath.Mul(u, d));
         }
 
         // Finds the arm on one side (by where the upper arm sits); false if the rig lacks it.
@@ -1723,11 +1723,11 @@ namespace Mercy
         {
             upper = fore = palm = null;
             Vector3 ribcage = b.Ribcage.Original.position;
-            int count = Mathf.Min(b.Upperarms.Length, b.Forearms.Length);
+            int count = UMath.Min(b.Upperarms.Length, b.Forearms.Length);
             for (int i = 0; i < count; i++)
             {
                 if (b.Upperarms[i] == null || b.Forearms[i] == null) continue;
-                float side = Vector3.Dot(b.Upperarms[i].position - ribcage, right) >= 0f ? 1f : -1f;
+                float side = UMath.Dot(UMath.Sub(b.Upperarms[i].position, ribcage), right) >= 0f ? 1f : -1f;
                 if (side != wantSide) continue;
                 upper = b.Upperarms[i];
                 fore = b.Forearms[i];
@@ -1832,7 +1832,7 @@ namespace Mercy
                 Quaternion look = Presence.HeadDelta(s);
                 upL = look * up; rightL = look * right; fwdL = look * fwd;
             }
-            Vector3 skull = b.Head.Original.position + upL * Settings.HandsAboveNeck.Value;
+            Vector3 skull = UMath.Add(b.Head.Original.position, UMath.Mul(upL, Settings.HandsAboveNeck.Value));
             float minR = HeadRadius + helmet + 0.02f;
             float elbowsOut = Settings.ElbowsOut.Value + Presence.IdleElbow(s);
             HandRig hr = ArmPose.HandsOf(p, s);
@@ -1846,19 +1846,19 @@ namespace Mercy
             bool laced = Laced(s, out int high);
             float sb = top == 1 ? -1f : 1f;   // the bottom hand's side (-1 left)
             float back = Settings.HandsBehindHead.Value + helmet;
-            Vector3 palmB = skull - fwdL * back + rightL * (sb * OverBottomW);
-            Vector3 faceB = (skull - palmB).normalized;
-            Vector3 fingB = Vector3.ProjectOnPlane(-rightL * sb + upL * 0.25f, faceB).normalized;
-            Vector3 palmT = skull - fwdL * back + rightL * (-sb * OverTopW) + upL * OverTopUp;
-            Vector3 faceT = (skull - palmT).normalized;
-            palmT -= faceT * OverLift;
-            Vector3 fingT = Vector3.ProjectOnPlane(rightL * sb + upL * 0.25f, faceT).normalized;
+            Vector3 palmB = UMath.Add(UMath.Sub(skull, UMath.Mul(fwdL, back)), UMath.Mul(rightL, (sb * OverBottomW)));
+            Vector3 faceB = UMath.Normalized((UMath.Sub(skull, palmB)));
+            Vector3 fingB = UMath.Normalized(Vector3.ProjectOnPlane(UMath.Add(UMath.Mul(UMath.Neg(rightL), sb), UMath.Mul(upL, 0.25f)), faceB));
+            Vector3 palmT = UMath.Add(UMath.Add(UMath.Sub(skull, UMath.Mul(fwdL, back)), UMath.Mul(rightL, (-sb * OverTopW))), UMath.Mul(upL, OverTopUp));
+            Vector3 faceT = UMath.Normalized((UMath.Sub(skull, palmT)));
+            palmT = UMath.Sub(palmT, UMath.Mul(faceT, OverLift));
+            Vector3 fingT = UMath.Normalized(Vector3.ProjectOnPlane(UMath.Add(UMath.Mul(rightL, sb), UMath.Mul(upL, 0.25f)), faceT));
             for (int side = -1; side <= 1; side += 2)
             {
                 if (!Arm(b, side, right, out Transform upper, out Transform fore, out Transform palm)) continue;
                 int hi = side > 0 ? 1 : 0;
                 Vector3 sh = upper.position, el = fore.position, pa = palm.position;
-                float a = Vector3.Distance(sh, el), c = Vector3.Distance(el, pa);
+                float a = UMath.Distance(sh, el), c = UMath.Distance(el, pa);
                 if (a < 0.05f || c < 0.05f) continue;
                 bool hand = hr != null && hr.Ok(hi);
                 bool isTop = over && hi == top;
@@ -1879,52 +1879,52 @@ namespace Mercy
                 else if (laced)
                 {
                     bool isHigh = hi == high;
-                    palmAt = skull - fwdL * back + rightL * (side * LaceW) + upL * (isHigh ? LaceDv * 0.5f : -LaceDv * 0.5f);
-                    faceEnd = (skull - palmAt).normalized;
-                    fingEnd = Vector3.ProjectOnPlane(-rightL * side + upL * (isHigh ? LaceTiltHigh : LaceTiltLow), faceEnd).normalized;
+                    palmAt = UMath.Add(UMath.Add(UMath.Sub(skull, UMath.Mul(fwdL, back)), UMath.Mul(rightL, (side * LaceW))), UMath.Mul(upL, (isHigh ? LaceDv * 0.5f : -LaceDv * 0.5f)));
+                    faceEnd = UMath.Normalized((UMath.Sub(skull, palmAt)));
+                    fingEnd = UMath.Normalized(Vector3.ProjectOnPlane(UMath.Add(UMath.Mul(UMath.Neg(rightL), side), UMath.Mul(upL, (isHigh ? LaceTiltHigh : LaceTiltLow))), faceEnd));
                 }
                 else
                 {
-                    palmAt = skull - fwdL * (Settings.HandsBehindHead.Value + helmet) + rightL * (side * 0.05f);
-                    faceEnd = skull - palmAt;
-                    fingEnd = Vector3.ProjectOnPlane(-rightL * side + upL * 0.25f, faceEnd).normalized;
+                    palmAt = UMath.Add(UMath.Sub(skull, UMath.Mul(fwdL, (Settings.HandsBehindHead.Value + helmet))), UMath.Mul(rightL, (side * 0.05f)));
+                    faceEnd = UMath.Sub(skull, palmAt);
+                    fingEnd = UMath.Normalized(Vector3.ProjectOnPlane(UMath.Add(UMath.Mul(UMath.Neg(rightL), side), UMath.Mul(upL, 0.25f)), faceEnd));
                 }
-                Vector3 wristAt = hand ? palmAt - fingEnd * PalmCentre : palmAt;
+                Vector3 wristAt = hand ? UMath.Sub(palmAt, UMath.Mul(fingEnd, PalmCentre)) : palmAt;
 
                 // The way there: a quadratic curve in skull space from where the hand is now,
                 // past the side of his head (out at least 0.22 m, at the ear), to the back.
-                Vector3 p0 = pa - skull, p2 = wristAt - skull;
-                float lat = Mathf.Max(Mathf.Abs(Vector3.Dot(p0, rightL)), 0.22f);
-                Vector3 p1 = rightL * (side * lat) + upL * 0.06f - fwdL * 0.02f;
+                Vector3 p0 = UMath.Sub(pa, skull), p2 = UMath.Sub(wristAt, skull);
+                float lat = UMath.Max(UMath.Abs(UMath.Dot(p0, rightL)), 0.22f);
+                Vector3 p1 = UMath.Sub(UMath.Add(UMath.Mul(rightL, (side * lat)), UMath.Mul(upL, 0.06f)), UMath.Mul(fwdL, 0.02f));
                 float u = 1f - hh;
-                Vector3 off = p0 * (u * u) + p1 * (2f * hh * u) + p2 * (hh * hh);
+                Vector3 off = UMath.Add(UMath.Add(UMath.Mul(p0, (u * u)), UMath.Mul(p1, (2f * hh * u))), UMath.Mul(p2, (hh * hh)));
                 // The top hand travels outside the shell the bottom hand lies on (it lands on it from
                 // above, never through it); a little inside its own end point so that stays reachable.
-                float minHand = isTop ? Mathf.Max(minR, Mathf.Min(p2.magnitude, (palmB - skull).magnitude + 0.6f * OverLift)) : minR;
-                if (off.sqrMagnitude < minHand * minHand) off = (off.sqrMagnitude > 1e-6f ? off.normalized : -fwdL) * minHand;
-                Vector3 pos = skull + off;
+                float minHand = isTop ? UMath.Max(minR, UMath.Min(UMath.Magnitude(p2), UMath.Magnitude((UMath.Sub(palmB, skull))) + 0.6f * OverLift)) : minR;
+                if (UMath.SqrMagnitude(off) < minHand * minHand) off = UMath.Mul((UMath.SqrMagnitude(off) > 1e-6f ? UMath.Normalized(off) : UMath.Neg(fwdL)), minHand);
+                Vector3 pos = UMath.Add(skull, off);
 
                 // Elbow: from where it is towards out to his side (a little forward and up), so it
                 // bends the way an elbow bends all the way there; then the arm on its own hinge.
-                Vector3 bendNow = Perp(el - sh, pa - sh, right * side);
+                Vector3 bendNow = Perp(UMath.Sub(el, sh), UMath.Sub(pa, sh), UMath.Mul(right, side));
                 // 0.26.0: up 0.10 (was 0.25): elbows out and a little forward, not lifted above the
                 // hands (a strained, chicken-wing look from behind).
-                Vector3 bendOut = (rightL * (side * elbowsOut) + fwd * 0.35f + up * 0.10f).normalized;
+                Vector3 bendOut = UMath.Normalized((UMath.Add(UMath.Add(UMath.Mul(rightL, (side * elbowsOut)), UMath.Mul(fwd, 0.35f)), UMath.Mul(up, 0.10f))));
                 // 0.16.0: an arm never straightens to make contact (a locked elbow behind the head is
                 // not a pose people hold) nor folds tighter than an elbow bends: the hand stops
                 // short of an unreachable point instead (anatomy over exact contact), and nothing
                 // else (neck, spine) is bent to reach it.
                 pos = ClampReach(sh, pos, a, c);
                 TwoBone(sh, pos, a, c, Vector3.Slerp(bendNow, bendOut, hh), out Vector3 elbow, out Vector3 wrist);
-                ArmPose.PoseArm(upper, fore, palm, elbow - sh, wrist - elbow, s, hi, 1f, roll);
+                ArmPose.PoseArm(upper, fore, palm, UMath.Sub(elbow, sh), UMath.Sub(wrist, elbow), s, hi, 1f, roll);
 
                 // Wrist: palm to the skull, fingers round it towards the middle, thumb down.
                 if (hand)
                 {
-                    Vector3 face = over || laced ? faceEnd : skull - palm.position;
-                    Vector3 fingers = over || laced ? fingEnd : Vector3.ProjectOnPlane(-rightL * side + upL * 0.25f, face);
+                    Vector3 face = over || laced ? faceEnd : UMath.Sub(skull, palm.position);
+                    Vector3 fingers = over || laced ? fingEnd : Vector3.ProjectOnPlane(UMath.Add(UMath.Mul(UMath.Neg(rightL), side), UMath.Mul(upL, 0.25f)), face);
                     ArmPose.SetWrist(palm, hr.Middle[hi], hr.Thumb[hi], hr.TwistA[hi], hr.TwistB[hi],
-                                     palm.position - fore.position, fingers, -upL, face, ww);
+                                     UMath.Sub(palm.position, fore.position), fingers, UMath.Neg(upL), face, ww);
                 }
                 if (Settings.KneelGizmos.Value) s.GizmoPalm[hi] = wrist;
             }
@@ -1964,46 +1964,46 @@ namespace Mercy
             // Contact frame on the front thigh: along = knee to hip; n = its top surface (up when
             // the thigh is level, forward as it stands up), a little to the outside.
             Vector3 knee = s.KneelKneePos[leg];
-            Vector3 along = rig.Legs[leg].Hip.position - knee;
-            if (along.sqrMagnitude < 1e-4f) return;
+            Vector3 along = UMath.Sub(rig.Legs[leg].Hip.position, knee);
+            if (UMath.SqrMagnitude(along) < 1e-4f) return;
             along.Normalize();
-            Vector3 outward = r * side;
-            Vector3 n = Perp(Vector3.up + f, along, f);
-            n = Perp(n + outward * 0.3f, along, n);
-            Vector3 fingers = Vector3.ProjectOnPlane(-along - outward * 0.25f, n);
-            if (fingers.sqrMagnitude < 1e-4f) return;
+            Vector3 outward = UMath.Mul(r, side);
+            Vector3 n = Perp(UMath.Add(UMath.Vector3Up, f), along, f);
+            n = Perp(UMath.Add(n, UMath.Mul(outward, 0.3f)), along, n);
+            Vector3 fingers = Vector3.ProjectOnPlane(UMath.Sub(UMath.Neg(along), UMath.Mul(outward, 0.25f)), n);
+            if (UMath.SqrMagnitude(fingers) < 1e-4f) return;
             fingers.Normalize();
-            Vector3 target = knee + along * BraceUp + n * ThighRadius - fingers * PalmCentre + n * PalmThick;
+            Vector3 target = UMath.Add(UMath.Sub(UMath.Add(UMath.Add(knee, UMath.Mul(along, BraceUp)), UMath.Mul(n, ThighRadius)), UMath.Mul(fingers, PalmCentre)), UMath.Mul(n, PalmThick));
 
             Vector3 sh = upper.position, el = fore.position, pa = palm.position;
-            float a = Vector3.Distance(sh, el), c = Vector3.Distance(el, pa);
+            float a = UMath.Distance(sh, el), c = UMath.Distance(el, pa);
             if (a < 0.05f || c < 0.05f) return;
             // Arc from the arm's own position this frame: control point between the two, pushed
             // out from his side and up off the thigh, so the hand comes down onto it from above
             // and leaves it upwards, never through the leg or across his body.
-            Vector3 ctrl = (pa + target) * 0.5f + outward * 0.10f + n * 0.12f;
+            Vector3 ctrl = UMath.Add(UMath.Add(UMath.Mul((UMath.Add(pa, target)), 0.5f), UMath.Mul(outward, 0.10f)), UMath.Mul(n, 0.12f));
             float u = 1f - e;
-            Vector3 pos = pa * (u * u) + ctrl * (2f * e * u) + target * (e * e);
+            Vector3 pos = UMath.Add(UMath.Add(UMath.Mul(pa, (u * u)), UMath.Mul(ctrl, (2f * e * u))), UMath.Mul(target, (e * e)));
 
             // Stretched while holding (on or past the contact point, the IK goal beyond his arm):
             // let go by time rather than lock a straight arm. On the way in the IK clamp is
             // expected (the knee is still coming up to meet the hand) and is not a stretch.
-            float ratio = Vector3.Distance(sh, pos) / (a + c);
+            float ratio = UMath.Distance(sh, pos) / (a + c);
             if (e > 0.9f && ratio > 1f && s.KneelStyle != null && s.KneelT <= s.KneelStyle.BraceInA && !s.KneelBraceStretch)
             {
                 s.KneelBraceStretch = true;   // UpdateBrace lets go over LetGoSeconds
                 s.KneelBraceRatio = ratio;
             }
-            Vector3 bendNow = Perp(el - sh, pa - sh, outward);
-            Vector3 bendOut = (outward * 0.8f - f * 0.3f + Vector3.up * 0.2f).normalized;
+            Vector3 bendNow = Perp(UMath.Sub(el, sh), UMath.Sub(pa, sh), outward);
+            Vector3 bendOut = UMath.Normalized((UMath.Add(UMath.Sub(UMath.Mul(outward, 0.8f), UMath.Mul(f, 0.3f)), UMath.Mul(UMath.Vector3Up, 0.2f))));
             TwoBone(sh, pos, a, c, Vector3.Slerp(bendNow, bendOut, e), out Vector3 elbow, out Vector3 hand);
             // On the arm's own hinge (0.13.1; swings before), the roll eased in with the reach.
-            ArmPose.PoseArm(upper, fore, palm, elbow - sh, hand - elbow, s, hi, 1f, Ss(0f, 0.5f, e));
+            ArmPose.PoseArm(upper, fore, palm, UMath.Sub(elbow, sh), UMath.Sub(hand, elbow), s, hi, 1f, Ss(0f, 0.5f, e));
 
             // Wrist: fingers along the thigh towards the knee, thumb inwards, palm down onto the
             // thigh, bent at most WristMax. Eased in over the second half of the reach, so it
             // turns as the hand arrives.
-            ArmPose.SetWrist(palm, middle, thumb, rig.TwistA[hi], rig.TwistB[hi], palm.position - fore.position, fingers, -outward, -n, Ss(0.4f, 1f, e));
+            ArmPose.SetWrist(palm, middle, thumb, rig.TwistA[hi], rig.TwistB[hi], UMath.Sub(palm.position, fore.position), fingers, UMath.Neg(outward), UMath.Neg(n), Ss(0.4f, 1f, e));
             if (Settings.KneelGizmos.Value) s.GizmoPalm[hi] = hand;
         }
 
@@ -2186,7 +2186,7 @@ namespace Mercy
 
         private static void Mark(Camera cam, Vector3 world, string label)
         {
-            if (world == Vector3.zero) return;
+            if (UMath.Eq(world, UMath.Vector3Zero)) return;
             Vector3 sp = cam.WorldToScreenPoint(world);
             if (sp.z <= 0f) return;
             float y = Screen.height - sp.y;

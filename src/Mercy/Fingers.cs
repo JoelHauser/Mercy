@@ -92,7 +92,7 @@ namespace Mercy
                 for (int j = 0; j < 3; j++)
                 {
                     Quaternion b = Bind[d, j];
-                    Quaternion twist = ArmPose.TwistAbout(b, Vector3.forward);
+                    Quaternion twist = ArmPose.TwistAbout(b, UMath.Vector3Forward);
                     sw[d, j] = b * Quaternion.Inverse(twist);
                 }
             _swing = sw;
@@ -134,11 +134,11 @@ namespace Mercy
             // (the last 45% of its move), and open first when it leaves.
             bool over = Kneel.OverHands(s, out int top);
             bool laced = Kneel.Laced(s, out int high);
-            float head = Mathf.Clamp01(s.HeadHands);
+            float head = UMath.Clamp01(s.HeadHands);
             for (int hi = 0; hi < 2; hi++)
             {
                 bool isTop = over && hi == top;
-                float cup = over || laced ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1f, Kneel.HandT(head, over, isTop))) : head;
+                float cup = over || laced ? UMath.SmoothStep(0f, 1f, UMath.InverseLerp(0.55f, 1f, Kneel.HandT(head, over, isTop))) : head;
                 float[,] shape = laced ? Laced : isTop ? OverTop : Cupped;
                 float[] spread = !laced ? null : hi == high ? SpreadHigh : SpreadLow;
                 float w = s.Weight * strength;
@@ -162,9 +162,9 @@ namespace Mercy
                         if (float.IsNaN(o)) target = Bind[d, j];
                         else
                         {
-                            float f = Mathf.Lerp(Mathf.Lerp(o, shape[d, j], cup), Flat[d, j], flat);
+                            float f = UMath.Lerp(UMath.Lerp(o, shape[d, j], cup), Flat[d, j], flat);
                             float sp = spread != null && j == 0 ? spread[d] * cup * (1f - flat) : 0f;
-                            target = _swing[d, j] * Quaternion.AngleAxis(sp, Vector3.up) * Quaternion.AngleAxis(f, Vector3.forward);
+                            target = _swing[d, j] * Quaternion.AngleAxis(sp, UMath.Vector3Up) * Quaternion.AngleAxis(f, UMath.Vector3Forward);
                         }
                         if (hi == 1) target = new Quaternion(-target.x, -target.y, target.z, target.w);
                         t.localRotation = w >= 0.999f ? target : Quaternion.Slerp(from, target, w);

@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using EFT;
 using UnityEngine;
 
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
+
 namespace Mercy
 {
     // 0.16.0: HandsOnHead / HandsUp (where his hands are, apart from posture) and TurnAround. New kinds
@@ -174,7 +176,7 @@ namespace Mercy
             {
                 _nextHover = Time.time + 0.1f;
                 SurrenderState h = SurrenderRegistry.Any ? LookedAt(me) : null;
-                AllyState ah = h == null && Allies.Any ? Allies.LookedAt(me, Mathf.Max(6f, Settings.InteractionRange.Value)) : null;
+                AllyState ah = h == null && Allies.Any ? Allies.LookedAt(me, UMath.Max(6f, Settings.InteractionRange.Value)) : null;
                 if (h != _hover || ah != _allyHover) { _hover = h; _allyHover = ah; _version++; }
             }
             // While you look at a man it could open on, the interact key is the menu's (no door,
@@ -387,8 +389,8 @@ namespace Mercy
             if (s.Custody != null && !DebugAuthority) return $"{s.Name} is {Restraint.Name(s.Custody.Bot)}'s prisoner";
             Vector3 eye = Perception.Eye(me);
             Vector3 chest = Perception.Body(s.Bot);
-            Vector3 to = chest - eye;
-            if (to.magnitude > Settings.InteractionRange.Value + RangeSlack) return $"{s.Name} is out of range";
+            Vector3 to = UMath.Sub(chest, eye);
+            if (UMath.Magnitude(to) > Settings.InteractionRange.Value + RangeSlack) return $"{s.Name} is out of range";
             if (Vector3.Angle(me.LookDirection, to) > LookAwayAngle) return "";
 
             if (forceSight || Time.time >= _nextSight)
@@ -445,7 +447,7 @@ namespace Mercy
         // BepInEx's KeyboardShortcut.IsDown refuses any other held key, so the menu key did
         // nothing while you walked (W held). Here: the main key went down and its own
         // modifiers are held; other keys don't matter.
-        internal static bool Pressed(BepInEx.Configuration.KeyboardShortcut k)
+        internal static bool Pressed(KeyboardShortcut k)
         {
             if (k.MainKey == KeyCode.None || !Input.GetKeyDown(k.MainKey)) return false;
             foreach (KeyCode m in k.Modifiers)
@@ -494,7 +496,7 @@ namespace Mercy
                 Close(null, NoteKind.Info);
                 CommandVoice.Shout(me, o.Kind);
                 if (o.Kind == OrderKind.AllyGoHere) { MoveAim.BeginAllies(group, me); return; }
-                Allies.Give(group, o.Kind, me, Vector3.zero);
+                Allies.Give(group, o.Kind, me, UMath.Vector3Zero);
                 return;
             }
             SurrenderState s = _open;
@@ -523,8 +525,8 @@ namespace Mercy
                 // A bot guarding him (custody) keeps him: no menu. Nobody guarding him (yours, a
                 // spared man, an allied bot's, or his captor gone): you can take over by ordering.
                 if (s.Bot == null || s.Dead || s.Phase != Phase.HandsUp || s.Suspended || (s.Custody != null && !DebugAuthority)) continue;
-                Vector3 to = Perception.Body(s.Bot) - eye;
-                if (to.magnitude > range) continue;
+                Vector3 to = UMath.Sub(Perception.Body(s.Bot), eye);
+                if (UMath.Magnitude(to) > range) continue;
                 float angle = Vector3.Angle(me.LookDirection, to);
                 if (angle >= bestAngle || !Perception.LineClear(eye, Perception.Body(s.Bot))) continue;
                 bestAngle = angle;
@@ -635,7 +637,7 @@ namespace Mercy
                 if (m._open == null && !m._ally && (!hovering || !hints) && !showNote) return;
 
                 EnsureStyles();
-                if (_screenW != Screen.width || _screenH != Screen.height || !Mathf.Approximately(_scale, Settings.MenuScale.Value))
+                if (_screenW != Screen.width || _screenH != Screen.height || !UMath.Approximately(_scale, Settings.MenuScale.Value))
                 {
                     _screenW = Screen.width; _screenH = Screen.height; _scale = Settings.MenuScale.Value;
                     _builtVersion = -1; _builtNote = -1;
@@ -663,10 +665,13 @@ namespace Mercy
             internal void Prewarm()
             {
                 LookFonts();
-                float k = Mathf.Max(MinK, Mathf.Clamp(Screen.height / 1080f, 0.5f, 4f) * Settings.MenuScale.Value);
+                // 5.0: only a warm-up (no hitch the first time the menu opens); skipped where the game's
+                // engine doesn't have the call.
+                if (Il2CppInterop.Runtime.IL2CPP.il2cpp_resolve_icall("UnityEngine.Font::RequestCharactersInTexture_Injected") == System.IntPtr.Zero) return;
+                float k = UMath.Max(MinK, UMath.Clamp(Screen.height / 1080f, 0.5f, 4f) * Settings.MenuScale.Value);
                 for (int i = 0; i < SizeSteps.Length; i++)
                 {
-                    int px = Mathf.Max(10, Mathf.RoundToInt(SizeSteps[i] * k));
+                    int px = UMath.Max(10, UMath.RoundToInt(SizeSteps[i] * k));
                     if (_font != null) _font.RequestCharactersInTexture(Glyphs, px, FontStyle.Normal);
                     if (_fontBold != null && _fontBold != _font) _fontBold.RequestCharactersInTexture(Glyphs, px, FontStyle.Normal);
                 }
@@ -707,7 +712,7 @@ namespace Mercy
                         clipping = clip ? TextClipping.Clip : TextClipping.Overflow,
                         padding = new RectOffset(0, 0, 0, 0), margin = new RectOffset(0, 0, 0, 0)
                     };
-                    st.normal.textColor = Color.white;   // tinted with GUI.color per draw
+                    st.normal.textColor = UMath.ColorWhite;   // tinted with GUI.color per draw
                     return st;
                 }
                 _title = Make(_fontBold, FontStyle.Bold, TextAnchor.MiddleLeft);
@@ -729,13 +734,13 @@ namespace Mercy
             private const float MinK = 0.8f;
 
             private void ApplyFontSizes() =>
-                SetSizes(Mathf.Max(MinK, Mathf.Clamp(Screen.height / 1080f, 0.5f, 4f) * Settings.MenuScale.Value));
+                SetSizes(UMath.Max(MinK, UMath.Clamp(Screen.height / 1080f, 0.5f, 4f) * Settings.MenuScale.Value));
 
             private void SetSizes(float k)
             {
                 _k = k;
                 if (_title == null) return;
-                int Px(float v) => Mathf.Max(10, Mathf.RoundToInt(v * _k));
+                int Px(float v) => UMath.Max(10, UMath.RoundToInt(v * _k));
                 _title.fontSize = Px(14.5f);
                 _tag.fontSize = Px(11f);
                 _sub.fontSize = Px(11f);
@@ -784,7 +789,7 @@ namespace Mercy
                     _hintC.text = s != null ? $"Orders  {s.Name}" : m._allyHover != null ? $"Orders  {m._allyHover.Name} (ally)" : "";
                     Vector2 kz = _badge.CalcSize(_hintKeyC);
                     Vector2 hz = _hint.CalcSize(_hintC);
-                    float kw = Mathf.Max(badge + 4f * k, kz.x + 10f * k);
+                    float kw = UMath.Max(badge + 4f * k, kz.x + 10f * k);
                     float h = 26f * k;
                     Vector2 at = Anchor(kw + gap + hz.x + 2f * pad, h);
                     _hintRect = new Rect(at.x, at.y, kw + gap + hz.x + 2f * pad, h);
@@ -799,7 +804,7 @@ namespace Mercy
                 {
                     Measure(m, out w, out hTotal);
                     if (w <= Screen.width * 0.5f - 115f * _k - 16f || _k <= MinK + 0.001f) break;
-                    SetSizes(Mathf.Max(MinK, _k * 0.85f));
+                    SetSizes(UMath.Max(MinK, _k * 0.85f));
                 }
 
                 k = _k;
@@ -811,8 +816,8 @@ namespace Mercy
                 _header = new Rect(p.x, p.y, w, headerH);
                 _rowsArea = new Rect(p.x, p.y + headerH + 3f * k, w, m._count * rowH);
                 for (int i = 0; i < m._count; i++)
-                    _rows[i] = new Rect(p.x + 3f * k, _rowsArea.y + i * rowH, w - 6f * k, rowH - 1f * k);
-                _footerRect = new Rect(p.x + pad, _rowsArea.yMax + 3f * k, w - 2f * pad, footerH);
+                    _rows[i] = new Rect(p.x + 3f * k, UMath.Y(_rowsArea) + i * rowH, w - 6f * k, rowH - 1f * k);
+                _footerRect = new Rect(p.x + pad, UMath.YMax(_rowsArea) + 3f * k, w - 2f * pad, footerH);
             }
 
             // Panel size at the current scale: the widest row (label + reason), the header or
@@ -829,16 +834,15 @@ namespace Mercy
                     if (_reasons[i] == null) _reasons[i] = new GUIContent();
                     _labels[i].text = OrderMenu.Label(Resolve(m._open, o.Kind));
                     _reasons[i].text = o.Reason ?? "";
-                    labelW = Mathf.Max(labelW, _row.CalcSize(_labels[i]).x);
-                    if (o.Reason != null) reasonW = Mathf.Max(reasonW, _reason.CalcSize(_reasons[i]).x);
+                    labelW = UMath.Max(labelW, _row.CalcSize(_labels[i]).x);
+                    if (o.Reason != null) reasonW = UMath.Max(reasonW, _reason.CalcSize(_reasons[i]).x);
                 }
                 float headerW = _title.CalcSize(_titleC).x + gap + _tag.CalcSize(_tagC).x;
                 _footerC.text = FooterHint(m._count);
                 float footerW = _footer.CalcSize(_footerC).x;
                 if (m._footerMsg != null && Time.realtimeSinceStartup < m._footerUntil) _footerC.text = m._footerMsg;
-                w = Mathf.Max(190f * k, pad + badge + gap + labelW + (reasonW > 0f ? gap * 2f + reasonW : 0f) + pad,
-                              headerW + 2f * pad, footerW + 2f * pad);
-                w = Mathf.Min(w, Screen.width - 32f);
+                w = UMath.Max(190f * k, pad + badge + gap + labelW + (reasonW > 0f ? gap * 2f + reasonW : 0f) + pad, headerW + 2f * pad, footerW + 2f * pad);
+                w = UMath.Min(w, Screen.width - 32f);
                 h = HeaderH * k + 3f * k + m._count * rowH + 3f * k + FooterH * k;
             }
 
@@ -859,9 +863,9 @@ namespace Mercy
                 else if (cx - wide - w >= 16f) x = cx - wide - w;
                 else if (16f + w <= cx - near) x = 16f;
                 else { x = cx - w * 0.5f; y = cy + 210f * k; }
-                x = Mathf.Clamp(x, 16f, Mathf.Max(16f, W - 16f - w));
-                y = Mathf.Clamp(y, 16f, Mathf.Max(16f, Screen.height - 16f - h));
-                return new Vector2(Mathf.Round(x), Mathf.Round(y));
+                x = UMath.Clamp(x, 16f, UMath.Max(16f, W - 16f - w));
+                y = UMath.Clamp(y, 16f, UMath.Max(16f, Screen.height - 16f - h));
+                return new Vector2(UMath.Round(x), UMath.Round(y));
             }
 
             private void BuildNote(OrderMenu m)
@@ -870,16 +874,16 @@ namespace Mercy
                 _noteC.text = _note ?? "";
                 float k = _k;
                 Vector2 z = _toast.CalcSize(_noteC);
-                float w = Mathf.Min(z.x + 30f * k, Screen.width - 32f);
+                float w = UMath.Min(z.x + 30f * k, Screen.width - 32f);
                 float h = 30f * k;
                 Vector2 p;
-                if (m._open != null || m._ally) p = new Vector2(_panel.x, _panel.yMax + 8f * k);
+                if (m._open != null || m._ally) p = new Vector2(UMath.X(_panel), UMath.YMax(_panel) + 8f * k);
                 else
                 {
                     p = Anchor(w, h);
                     if ((m._hover != null || m._allyHover != null) && Settings.Hints.Value) p.y += 34f * k;   // under the prompt
                 }
-                p.y = Mathf.Min(p.y, Screen.height - 16f - h);
+                p.y = UMath.Min(p.y, Screen.height - 16f - h);
                 _noteRect = new Rect(p.x, p.y, w, h);
             }
 
@@ -889,20 +893,20 @@ namespace Mercy
             {
                 float k = _k;
                 float t = Time.realtimeSinceStartup - m._openedAt;
-                _alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.10f));   // brief fade-in
+                _alpha = UMath.SmoothStep(0f, 1f, UMath.Clamp01(t / 0.10f));   // brief fade-in
                 float slide = (1f - _alpha) * 6f * k;
                 Rect panel = Shift(_panel, slide);
 
                 Fill(panel, PanelBg);
                 Fill(Shift(_header, slide), HeaderBg);
-                Fill(new Rect(panel.x, panel.y, panel.width, Mathf.Max(1f, 2f * k)), Accent * new Color(1f, 1f, 1f, 0.9f));
+                Fill(new Rect(UMath.X(panel), UMath.Y(panel), UMath.Width(panel), UMath.Max(1f, 2f * k)), UMath.Mul(Accent, new Color(1f, 1f, 1f, 0.9f)));
                 Outline(panel, Border);
 
                 float pad = Pad * k;
                 Rect h = Shift(_header, slide);
-                Print(new Rect(h.x + pad, h.y, h.width - 2f * pad, h.height), _titleC, _title, Text);
-                Print(new Rect(h.x + pad, h.y, h.width - 2f * pad, h.height), _tagC, _tag, TextDim);
-                Fill(new Rect(h.x, h.yMax, h.width, 1f), Border);
+                Print(new Rect(UMath.X(h) + pad, UMath.Y(h), UMath.Width(h) - 2f * pad, UMath.Height(h)), _titleC, _title, Text);
+                Print(new Rect(UMath.X(h) + pad, UMath.Y(h), UMath.Width(h) - 2f * pad, UMath.Height(h)), _tagC, _tag, TextDim);
+                Fill(new Rect(UMath.X(h), UMath.YMax(h), UMath.Width(h), 1f), Border);
 
                 float now = Time.realtimeSinceStartup;
                 float badge = Badge * k;
@@ -915,14 +919,14 @@ namespace Mercy
                     if (i == m._flashIndex && now - m._flashAt < 0.4f)
                         Fill(r, new Color(Bad.r, Bad.g, Bad.b, 0.45f * (1f - (now - m._flashAt) / 0.4f)));
 
-                    Rect b = new Rect(r.x + 6f * k, r.y + (r.height - badge) * 0.5f, badge, badge);
+                    Rect b = new Rect(UMath.X(r) + 6f * k, UMath.Y(r) + (UMath.Height(r) - badge) * 0.5f, badge, badge);
                     Color fg = sel && o.Available ? TextDark : o.Available ? Text : TextOff;
-                    if (sel && o.Available) Fill(b, TextDark * new Color(1f, 1f, 1f, 0.85f));
+                    if (sel && o.Available) Fill(b, UMath.Mul(TextDark, new Color(1f, 1f, 1f, 0.85f)));
                     else Outline(b, o.Available ? new Color(Text.r, Text.g, Text.b, 0.45f) : new Color(TextOff.r, TextOff.g, TextOff.b, 0.5f));
                     if (o.Digit >= 0 && o.Digit < Digits.Length)
                         Print(b, Digits[o.Digit], _badge, sel && o.Available ? Accent : o.Available ? Text : TextOff);
 
-                    Rect lab = new Rect(b.xMax + 8f * k, r.y, r.xMax - b.xMax - 14f * k, r.height);
+                    Rect lab = new Rect(UMath.XMax(b) + 8f * k, UMath.Y(r), UMath.XMax(r) - UMath.XMax(b) - 14f * k, UMath.Height(r));
                     Print(lab, _labels[i], _row, fg);
                     if (o.Reason != null)
                         Print(lab, _reasons[i], _reason, o.Current ? (sel ? TextDark : Accent) : (sel ? Text : TextOff));
@@ -942,19 +946,19 @@ namespace Mercy
                 Outline(_hintRect, Border);
                 Outline(_hintKey, new Color(Text.r, Text.g, Text.b, 0.6f));
                 Print(_hintKey, _hintKeyC, _badge, Text);
-                Print(new Rect(_hintKey.xMax + 10f * k, _hintRect.y, _hintRect.xMax - _hintKey.xMax - 10f * k, _hintRect.height), _hintC, _hint, Text);
+                Print(new Rect(UMath.XMax(_hintKey) + 10f * k, UMath.Y(_hintRect), UMath.XMax(_hintRect) - UMath.XMax(_hintKey) - 10f * k, UMath.Height(_hintRect)), _hintC, _hint, Text);
             }
 
             private void DrawNote(OrderMenu m)
             {
                 float k = _k;
                 float left = _noteUntil - Time.time;
-                _alpha = Mathf.Clamp01(left / 0.4f);
+                _alpha = UMath.Clamp01(left / 0.4f);
                 Color bar = _noteKind == NoteKind.Success ? Ok : _noteKind == NoteKind.Error ? Bad : Info;
                 Fill(_noteRect, PanelBg);
-                Fill(new Rect(_noteRect.x, _noteRect.y, Mathf.Max(2f, 3f * k), _noteRect.height), bar);
+                Fill(new Rect(UMath.X(_noteRect), UMath.Y(_noteRect), UMath.Max(2f, 3f * k), UMath.Height(_noteRect)), bar);
                 Outline(_noteRect, Border);
-                Print(new Rect(_noteRect.x + 14f * k, _noteRect.y, _noteRect.width - 20f * k, _noteRect.height), _noteC, _toast, Text);
+                Print(new Rect(UMath.X(_noteRect) + 14f * k, UMath.Y(_noteRect), UMath.Width(_noteRect) - 20f * k, UMath.Height(_noteRect)), _noteC, _toast, Text);
             }
 
             private void Fill(Rect r, Color c)
@@ -966,10 +970,10 @@ namespace Mercy
 
             private void Outline(Rect r, Color c)
             {
-                Fill(new Rect(r.x, r.y, r.width, 1f), c);
-                Fill(new Rect(r.x, r.yMax - 1f, r.width, 1f), c);
-                Fill(new Rect(r.x, r.y + 1f, 1f, r.height - 2f), c);
-                Fill(new Rect(r.xMax - 1f, r.y + 1f, 1f, r.height - 2f), c);
+                Fill(new Rect(UMath.X(r), UMath.Y(r), UMath.Width(r), 1f), c);
+                Fill(new Rect(UMath.X(r), UMath.YMax(r) - 1f, UMath.Width(r), 1f), c);
+                Fill(new Rect(UMath.X(r), UMath.Y(r) + 1f, 1f, UMath.Height(r) - 2f), c);
+                Fill(new Rect(UMath.XMax(r) - 1f, UMath.Y(r) + 1f, 1f, UMath.Height(r) - 2f), c);
             }
 
             private void Print(Rect r, GUIContent c, GUIStyle st, Color col)
@@ -979,7 +983,7 @@ namespace Mercy
                 GUI.Label(r, c, st);
             }
 
-            private static Rect Shift(Rect r, float dx) => dx == 0f ? r : new Rect(r.x + dx, r.y, r.width, r.height);
+            private static Rect Shift(Rect r, float dx) => dx == 0f ? r : new Rect(UMath.X(r) + dx, UMath.Y(r), UMath.Width(r), UMath.Height(r));
 
             private static string SideTag(Player bot)
             {

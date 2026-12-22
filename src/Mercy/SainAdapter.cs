@@ -181,7 +181,7 @@ namespace Mercy
                 object suppression = component != null ? _suppressionRead.Get(component) : null;
                 if (suppression == null) return 0f;
                 int state = _suppressionStateRead.Get(suppression);
-                return Mathf.Clamp01(state / 4f);
+                return UMath.Clamp01(state / 4f);
             }
             catch { return 0f; }
         }
@@ -210,10 +210,10 @@ namespace Mercy
             {
                 case "Wreckless":
                 case "GigaChad": return lo;
-                case "SnappingTurtle": return Mathf.Lerp(lo, 1f, 0.25f);
-                case "Chad": return Mathf.Lerp(lo, 1f, 0.5f);
-                case "Rat": return Mathf.Lerp(1f, hi, 0.5f);
-                case "Timmy": return Mathf.Lerp(1f, hi, 0.75f);
+                case "SnappingTurtle": return UMath.Lerp(lo, 1f, 0.25f);
+                case "Chad": return UMath.Lerp(lo, 1f, 0.5f);
+                case "Rat": return UMath.Lerp(1f, hi, 0.5f);
+                case "Timmy": return UMath.Lerp(1f, hi, 0.75f);
                 case "Coward": return hi;
                 default: return 1f;
             }

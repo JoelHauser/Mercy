@@ -51,8 +51,8 @@ namespace Mercy
         internal GlanceKind Glance;
         internal Vector3 GlancePoint;
         internal float GlanceUntil, NextGlanceAt;
-        internal Quaternion HeadDelta = Quaternion.identity;
-        internal Quaternion HeadFinal = Quaternion.identity;   // 0.18.0: the head's rotation as we left it
+        internal Quaternion HeadDelta = UMath.QuaternionIdentity;
+        internal Quaternion HeadFinal = UMath.QuaternionIdentity;   // 0.18.0: the head's rotation as we left it
         internal int HeadFrame = -1;
         internal bool RigChecked;               // the rig's face/up axes checked against this bot once
         internal bool RigOk = true;
@@ -168,10 +168,10 @@ namespace Mercy
             int allies = Reactions.FreeAlliesNear(s.Bot.AIData?.BotOwner, s.Bot);
             float fr = (1.35f - nerve) * timid * (1f + 0.8f * fire) * (1f + 0.6f * hurt) * (scav ? 1.15f : 1f);
             float ca = 0.9f * (0.5f + nerve) * (s.Personality == "Rat" || s.Personality == "SnappingTurtle" ? 1.4f : 1f) * (allies > 0 ? 1.3f : 1f);
-            float de = Mathf.Max(0f, nerve - 0.3f) * 2.2f / timid * s.Fight * (1f - 0.7f * hurt) * (1f - 0.6f * fire) * (scav ? 1f : 1.15f);
+            float de = UMath.Max(0f, nerve - 0.3f) * 2.2f / timid * s.Fight * (1f - 0.7f * hurt) * (1f - 0.6f * fire) * (scav ? 1f : 1.15f);
             float re = 0.8f * (1f + 0.5f * hurt);
             float total = fr + ca + de + re;
-            float roll = Dice.Value * Mathf.Max(0.0001f, total);
+            float roll = Dice.Value * UMath.Max(0.0001f, total);
             DemeanorKind d = roll < re ? DemeanorKind.Resigned : roll < re + fr ? DemeanorKind.Frightened : roll < re + fr + ca ? DemeanorKind.Cautious : DemeanorKind.Defiant;
             Set(s, d, now: Time.time, hurt, fire);
             p.Base = d;
@@ -206,7 +206,7 @@ namespace Mercy
         private static float Fire(SurrenderState s)
         {
             BotHistory h = SurrenderRegistry.HistoryOf(s.Bot);
-            return Mathf.Clamp01(Suppression.Decayed(h, Time.time) / Mathf.Max(1f, Settings.SustainedFireEvents.Value));
+            return UMath.Clamp01(Suppression.Decayed(h, Time.time) / UMath.Max(1f, Settings.SustainedFireEvents.Value));
         }
 
         // Things got materially worse (a fresh wound, heavy fire, a warning shot): one step more
@@ -269,17 +269,17 @@ namespace Mercy
             // the AI or the game's own animation has the head then).
             bool attend = On && Settings.HeadMovement.Value && s.Phase == Phase.HandsUp && !s.Suspended && (s.Weight > 0.3f || Kneel.Active(s)) &&
                           !(Kneel.Posing(s) && Kneel.Off(KneelPoseIsolate.Head));
-            p.W = Mathf.MoveTowards(p.W, attend ? 1f : 0f, dt / (attend ? 0.5f : 0.2f));
+            p.W = UMath.MoveTowards(p.W, attend ? 1f : 0f, dt / (attend ? 0.5f : 0.2f));
 
             // Kneeling idle: only while settled on his knees, nothing else going on.
             bool idle = On && Settings.KneelIdle.Value && !Neutral && s.Kneel == KneelPhase.Down && s.Phase == Phase.HandsUp && !s.Suspended && !s.WasHit;
-            p.IdleW = Mathf.MoveTowards(p.IdleW, idle ? 1f : 0f, dt / (idle ? 1.2f : 0.25f));
+            p.IdleW = UMath.MoveTowards(p.IdleW, idle ? 1f : 0f, dt / (idle ? 1.2f : 0.25f));
             if (p.IdleW > 0f) IdleSchedule(s, now);
 
             // Flinch: the gate closes fast once he acts or is hit (the real reaction owns him).
             bool flinchOk = s.Phase == Phase.HandsUp && !s.WasHit && !s.Suspended;
-            p.FlinchGate = Mathf.MoveTowards(p.FlinchGate, flinchOk ? 1f : 0f, dt / (flinchOk ? 0.3f : 0.1f));
-            p.FlinchHab = Mathf.Min(1f, p.FlinchHab + dt * 0.2f);
+            p.FlinchGate = UMath.MoveTowards(p.FlinchGate, flinchOk ? 1f : 0f, dt / (flinchOk ? 0.3f : 0.1f));
+            p.FlinchHab = UMath.Min(1f, p.FlinchHab + dt * 0.2f);
 
             if (p.W <= 0f)
             {
@@ -305,7 +305,7 @@ namespace Mercy
             if (p.Glance != GlanceKind.Captor && now >= p.GlanceUntil)
             {
                 p.Glance = GlanceKind.Captor;
-                p.NextGlanceAt = Mathf.Max(p.NextGlanceAt, now + Dice.Range(0.8f, 1.6f));
+                p.NextGlanceAt = UMath.Max(p.NextGlanceAt, now + Dice.Range(0.8f, 1.6f));
             }
             bool settled = s.Gesture == GestureKind.None && !s.Moving && !s.OrderedMove && !s.Treating &&
                            (s.Kneel == KneelPhase.Standing || s.Kneel == KneelPhase.Down) && Flinch(s) < 0.05f &&
@@ -317,7 +317,7 @@ namespace Mercy
             }
             if (p.Glance != GlanceKind.Captor || now < p.NextGlanceAt) return;
             if (Neutral) return;   // 14. Debug: only his captor
-            float lo = Settings.GlanceMin.Value, hi = Mathf.Max(lo, Settings.GlanceMax.Value);
+            float lo = Settings.GlanceMin.Value, hi = UMath.Max(lo, Settings.GlanceMax.Value);
             p.NextGlanceAt = now + Dice.Range(lo, hi) * M(d.GlanceEvery);
             Pick(s, now, d);
         }
@@ -332,18 +332,18 @@ namespace Mercy
             // Candidates, each only from what he knows. At most one line check (a squadmate).
             float wW = 0f, wT = 0f, wS = 0f, wE = 0f, wD = 0f;
             Vector3 pW = default, pT = default, pS = default, pE = default, pD = default;
-            if (s.DroppedWeapon != null && !s.GunGone && (s.DropPosition - bot.Position).sqrMagnitude < 25f * 25f)
+            if (s.DroppedWeapon != null && !s.GunGone && UMath.SqrMagnitude((UMath.Sub(s.DropPosition, bot.Position))) < 25f * 25f)
             {
                 // He believes it is where he dropped it (NoticeGunGone). An opening makes him look
                 // at it more, and nothing he does depends on that look.
                 wW = M(d.Weapon) * (s.LastCovered ? 1f : 1.6f);
-                pW = s.DropPosition + Vector3.up * 0.1f;
+                pW = UMath.Add(s.DropPosition, UMath.Mul(UMath.Vector3Up, 0.1f));
             }
             BotHistory h = SurrenderRegistry.HistoryOf(bot);
             if (now - h.FireFromAt < 8f)
             {
                 wT = 2f * M(d.Threat);
-                pT = h.FireFrom + Vector3.up * 1.3f;
+                pT = UMath.Add(h.FireFrom, UMath.Mul(UMath.Vector3Up, 1.3f));
             }
             if (FindSquadmate(s, eye, out Vector3 mate)) { wS = M(d.Squad); pS = mate; }
             if (known)
@@ -353,9 +353,9 @@ namespace Mercy
                 // ran the neck and the upper back to their limits (the wound-up torso in Joel's
                 // screenshots).
                 Vector3 bf = BodyFwd(bot, s);
-                if (bf.sqrMagnitude < 1e-4f) { bf = bot.Transform.Original.forward; bf.y = 0f; bf.Normalize(); }
+                if (UMath.SqrMagnitude(bf) < 1e-4f) { bf = bot.Transform.Original.forward; bf.y = 0f; bf.Normalize(); }
                 float ang = Dice.Range(40f, 70f) * (Dice.Value < 0.5f ? -1f : 1f);
-                pE = eye + Quaternion.AngleAxis(ang, Vector3.up) * bf * 6f;
+                pE = UMath.Add(eye, UMath.Mul(Quaternion.AngleAxis(ang, UMath.Vector3Up) * bf, 6f));
                 wE = M(d.Escape);
             }
             if (s.Kneel == KneelPhase.Down || s.Look.Demeanor == DemeanorKind.Frightened)
@@ -365,8 +365,8 @@ namespace Mercy
                 // forward between his arms, as if his hands pulled it down). With his hands on his
                 // head it is rarer still; the pitch limit (Smooth) bounds it either way.
                 Vector3 fwd = BodyFwd(bot, s);
-                if (fwd.sqrMagnitude < 1e-4f) { fwd = bot.Transform.Original.forward; fwd.y = 0f; fwd.Normalize(); }
-                pD = bot.Position + fwd * 2.5f;
+                if (UMath.SqrMagnitude(fwd) < 1e-4f) { fwd = bot.Transform.Original.forward; fwd.y = 0f; fwd.Normalize(); }
+                pD = UMath.Add(bot.Position, UMath.Mul(fwd, 2.5f));
                 wD = M(d.Down) * (s.Kneel == KneelPhase.Down ? 1.2f : 0.7f) * (1f - 0.6f * Kneel.HandsWeight(s));
             }
             float total = wW + wT + wS + wE + wD;
@@ -396,11 +396,11 @@ namespace Mercy
             int tries = 0;
             for (int i = 0; i < g.MembersCount && tries < 3; i++)
             {
-                BotOwner m = g.Member(i);
+                BotOwner m = g.BotAt(i);
                 if (m == null || m == owner || m.IsDead) continue;
                 Player mp = m.GetPlayer;
                 if (mp == null || !Perception.Alive(mp) || SurrenderRegistry.HoldsBot(mp)) continue;
-                if ((mp.Position - s.Bot.Position).sqrMagnitude > 40f * 40f) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(mp.Position, s.Bot.Position))) > 40f * 40f) continue;
                 tries++;
                 Vector3 e = Perception.Eye(mp);
                 if (!Perception.LineClear(eye, e)) continue;
@@ -415,10 +415,10 @@ namespace Mercy
         {
             Player c = s.Captor;
             known = true;
-            if (s.CaptorSeen && s.CaptorInView && Perception.Alive(c)) return Perception.Eye(c) - Vector3.up * 0.08f;
-            if (s.CaptorLastSeen != Vector3.zero) return s.CaptorLastSeen + Vector3.up * 1.5f;
+            if (s.CaptorSeen && s.CaptorInView && Perception.Alive(c)) return UMath.Sub(Perception.Eye(c), UMath.Mul(UMath.Vector3Up, 0.08f));
+            if (UMath.Neq(s.CaptorLastSeen, UMath.Vector3Zero)) return UMath.Add(s.CaptorLastSeen, UMath.Mul(UMath.Vector3Up, 1.5f));
             known = false;
-            return Vector3.zero;
+            return UMath.Vector3Zero;
         }
 
         // ---- flinch -----------------------------------------------------------------------
@@ -435,11 +435,11 @@ namespace Mercy
             foreach (SurrenderState s in SurrenderRegistry.All)
             {
                 if (s.Bot == null || s.Dead || s.Suspended || s.Phase != Phase.HandsUp || s.Bot == shooter || s.WasHit) continue;
-                Vector3 head = Perception.Eye(s.Bot) - Vector3.up * 0.2f;
-                float along = Vector3.Dot(head - from, dir);
+                Vector3 head = UMath.Sub(Perception.Eye(s.Bot), UMath.Mul(UMath.Vector3Up, 0.2f));
+                float along = UMath.Dot(UMath.Sub(head, from), dir);
                 if (along <= 0f || along > range) continue;
-                Vector3 closest = from + dir * along;
-                float miss = (head - closest).magnitude;
+                Vector3 closest = UMath.Add(from, UMath.Mul(dir, along));
+                float miss = UMath.Magnitude((UMath.Sub(head, closest)));
                 if (miss > radius) continue;
                 if (Physics.Linecast(from, closest, LayersMaskController.HighPolyWithTerrainMask)) continue;
                 Trigger(s, closest, miss / radius, shooter);
@@ -453,17 +453,17 @@ namespace Mercy
         {
             PresenceState p = s.Look;
             float now = Time.time;
-            float amp = Mathf.Clamp01(1f - 0.6f * missFrac) * p.FlinchHab * M(Of(s).Flinch) * Settings.FlinchStrength.Value;
+            float amp = UMath.Clamp01(1f - 0.6f * missFrac) * p.FlinchHab * M(Of(s).Flinch) * Settings.FlinchStrength.Value;
             if (now - p.FlinchStart < Settings.FlinchCooldown.Value)
             {
-                if (now - p.FlinchStart < FlinchAttack + 0.1f) p.FlinchAmp = Mathf.Max(p.FlinchAmp, Mathf.Min(1.2f, amp));
+                if (now - p.FlinchStart < FlinchAttack + 0.1f) p.FlinchAmp = UMath.Max(p.FlinchAmp, UMath.Min(1.2f, amp));
                 return;
             }
             p.FlinchStart = now;
-            p.FlinchAmp = Mathf.Min(1.2f, amp);
+            p.FlinchAmp = UMath.Min(1.2f, amp);
             Vector3 right = s.Bot.Transform.Original.right;
-            p.FlinchSide = Vector3.Dot(passed - Perception.Eye(s.Bot), right) >= 0f ? 1f : -1f;
-            p.FlinchHab = Mathf.Max(0.35f, p.FlinchHab * 0.7f);
+            p.FlinchSide = UMath.Dot(UMath.Sub(passed, Perception.Eye(s.Bot)), right) >= 0f ? 1f : -1f;
+            p.FlinchHab = UMath.Max(0.35f, p.FlinchHab * 0.7f);
             if (Settings.LogGestures.Value && now - p.FlinchLogAt > 3f)
             {
                 p.FlinchLogAt = now;
@@ -483,7 +483,7 @@ namespace Mercy
             PresenceState p = s.Look;
             float t = Time.time - p.FlinchStart;
             if (p.FlinchAmp <= 0f || t >= FlinchAttack + FlinchRelease) return 0f;
-            float c = t < FlinchAttack ? Mathf.SmoothStep(0f, 1f, t / FlinchAttack) : 1f - Mathf.SmoothStep(0f, 1f, (t - FlinchAttack) / FlinchRelease);
+            float c = t < FlinchAttack ? UMath.SmoothStep(0f, 1f, t / FlinchAttack) : 1f - UMath.SmoothStep(0f, 1f, (t - FlinchAttack) / FlinchRelease);
             return c * p.FlinchAmp * p.FlinchGate;
         }
 
@@ -503,22 +503,22 @@ namespace Mercy
                 p.ShiftTo = Dice.Value < 0.25f ? 0f : side * Dice.Range(0.006f, 0.016f) * k;
                 p.ShiftStart = now;
                 p.ShiftDur = Dice.Range(1.1f, 2.2f);
-                p.NextShiftAt = now + Dice.Range(5f, 12f) / Mathf.Max(0.3f, k);
+                p.NextShiftAt = now + Dice.Range(5f, 12f) / UMath.Max(0.3f, k);
             }
             if (now >= p.NextElbowAt)
             {
                 p.ElbowFrom = ElbowNow(p, now);
                 p.ElbowTo = Dice.Range(-0.12f, 0.08f) * k;
                 p.ElbowStart = now;
-                p.NextElbowAt = now + Dice.Range(7f, 18f) / Mathf.Max(0.3f, k);
+                p.NextElbowAt = now + Dice.Range(7f, 18f) / UMath.Max(0.3f, k);
             }
         }
 
         private static float ShiftNow(PresenceState p, float now) =>
-            Mathf.Lerp(p.ShiftFrom, p.ShiftTo, Mathf.SmoothStep(0f, 1f, (now - p.ShiftStart) / Mathf.Max(0.1f, p.ShiftDur)));
+            UMath.Lerp(p.ShiftFrom, p.ShiftTo, UMath.SmoothStep(0f, 1f, (now - p.ShiftStart) / UMath.Max(0.1f, p.ShiftDur)));
 
         private static float ElbowNow(PresenceState p, float now) =>
-            Mathf.Lerp(p.ElbowFrom, p.ElbowTo, Mathf.SmoothStep(0f, 1f, (now - p.ElbowStart) / 0.6f));
+            UMath.Lerp(p.ElbowFrom, p.ElbowTo, UMath.SmoothStep(0f, 1f, (now - p.ElbowStart) / 0.6f));
 
         // Hips to the side (m, + = his right) for Kneel.ApplyBody: the knees stay planted (the
         // thigh is re-aimed at the same knee point; a 1.6 cm shift changes the hip-knee distance
@@ -543,7 +543,7 @@ namespace Mercy
             Smooth(pl, s);
             Transform spine = b.Spine3?.Original;
             if (spine == null) return;
-            Vector3 up = Vector3.up;
+            Vector3 up = UMath.Vector3Up;
             // 0.14.0: with his hands clasped behind his head the head can't turn far without
             // dragging the hands round the skull (or through a helmet), so the upper back carries
             // most of a wide look: earlier (dead zone 25 -> 8 deg), a bigger share (0.4 -> 0.75)
@@ -561,11 +561,11 @@ namespace Mercy
             // 10 deg, up to the torso limit (kneeling 12: what planted knees allow).
             bool kneelT = Kneel.Active(s);
             float dead = kneelT ? 15f : 8f, share = 0.35f;
-            float over = Mathf.Max(0f, Mathf.Abs(p.Yaw) - dead);
-            float ease = Mathf.SmoothStep(0f, 1f, over / 10f);
-            float a = Mathf.Sign(p.Yaw) * Mathf.Min(over * share * ease, maxA) * p.W;
+            float over = UMath.Max(0f, UMath.Abs(p.Yaw) - dead);
+            float ease = UMath.SmoothStep(0f, 1f, over / 10f);
+            float a = UMath.Sign(p.Yaw) * UMath.Min(over * share * ease, maxA) * p.W;
             p.Assist = a;
-            if (Mathf.Abs(a) > 0.01f)
+            if (UMath.Abs(a) > 0.01f)
             {
                 // About the spine's own long axis (a kneeling man leans forward: a turn about world
                 // up would swing the lean sideways), split over the lower and upper spine.
@@ -574,8 +574,8 @@ namespace Mercy
                 Vector3 axis = up;
                 if (low != null && neckT != null)
                 {
-                    Vector3 v = neckT.position - low.position;
-                    if (v.sqrMagnitude > 1e-4f && Vector3.Angle(v, up) < 50f) axis = v.normalized;
+                    Vector3 v = UMath.Sub(neckT.position, low.position);
+                    if (UMath.SqrMagnitude(v) > 1e-4f && Vector3.Angle(v, up) < 50f) axis = UMath.Normalized(v);
                 }
                 if (low != null && low != spine && spine.IsChildOf(low))
                 {
@@ -595,8 +595,8 @@ namespace Mercy
                         Transform ua = b.Upperarms[i];
                         Transform clav = ua != null ? ua.parent : null;
                         if (clav == null || clav.name.IndexOf("Collarbone", System.StringComparison.OrdinalIgnoreCase) < 0) continue;
-                        Vector3 d = ua.position - clav.position;
-                        if (d.sqrMagnitude < 1e-6f) continue;
+                        Vector3 d = UMath.Sub(ua.position, clav.position);
+                        if (UMath.SqrMagnitude(d) < 1e-6f) continue;
                         Vector3 want = Vector3.RotateTowards(d, up, 9f * fl * Mathf.Deg2Rad, 0f);
                         ArmPose.Aim(clav, ua, want, 1f);
                     }
@@ -609,21 +609,21 @@ namespace Mercy
         {
             PresenceState p = s.Look;
             float now = Time.time;
-            float dt = Mathf.Clamp(now - p.LastApply, 0.001f, 0.1f);
+            float dt = UMath.Clamp(now - p.LastApply, 0.001f, 0.1f);
             p.LastApply = now;
             Vector3 bodyF = BodyFwd(pl, s);
-            if (bodyF.sqrMagnitude < 1e-4f) return;
+            if (UMath.SqrMagnitude(bodyF) < 1e-4f) return;
             Vector3 eye = Perception.Eye(pl);
             bool onCaptor = p.Glance == GlanceKind.Captor;
             Vector3 at = onCaptor ? CaptorPoint(s, out _) : p.GlancePoint;
             float yaw = 0f, pitch = 0f;
             bool have = !onCaptor || s.Captor != null;
-            if (have && at != Vector3.zero)
+            if (have && UMath.Neq(at, UMath.Vector3Zero))
             {
-                Vector3 d = at - eye;
+                Vector3 d = UMath.Sub(at, eye);
                 Vector3 flat = d; flat.y = 0f;
-                if (flat.sqrMagnitude > 0.01f) yaw = Vector3.SignedAngle(bodyF, flat, Vector3.up);
-                if (d.sqrMagnitude > 0.01f) pitch = -Mathf.Asin(Mathf.Clamp(d.normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
+                if (UMath.SqrMagnitude(flat) > 0.01f) yaw = Vector3.SignedAngle(bodyF, flat, UMath.Vector3Up);
+                if (UMath.SqrMagnitude(d) > 0.01f) pitch = -UMath.Asin(UMath.Clamp(UMath.Normalized(d).y, -1f, 1f)) * Mathf.Rad2Deg;
             }
             DemeanorProfile prof = Of(s);
             // 0.16.0: hands clasped on his head carry a bowed head with them: the demeanor's tilt is
@@ -636,8 +636,8 @@ namespace Mercy
             // within Head down/up max with hands on head: the root cause of the head hanging
             // forward was a 35 deg limit (and a 44 deg Down glance) applied as if his hands were up.
             float reach = Reach(s);
-            float maxUp = Mathf.Lerp(Settings.HeadMaxUp.Value, Settings.HandsOnHeadUp.Value, hands);
-            float maxDown = Mathf.Lerp(Settings.HeadMaxDown.Value, Settings.HandsOnHeadDown.Value, hands);
+            float maxUp = UMath.Lerp(Settings.HeadMaxUp.Value, Settings.HandsOnHeadUp.Value, hands);
+            float maxDown = UMath.Lerp(Settings.HeadMaxDown.Value, Settings.HandsOnHeadDown.Value, hands);
             now = Time.time;
             // 0.22.0, the shoulders lagging behind a turn: while his body was turned away (Turn
             // around, turning to kneel) this look stayed on his captor, measured from the turning
@@ -649,12 +649,12 @@ namespace Mercy
             bool turningAway = TurnDriver.Turning(s, out float tOff, out string tFor) && tFor != "facing his captor";
             if (turningAway)
             {
-                yaw = Mathf.Sign(tOff) * Mathf.Min(Mathf.Abs(tOff) * 0.3f, 15f);
+                yaw = UMath.Sign(tOff) * UMath.Min(UMath.Abs(tOff) * 0.3f, 15f);
                 pitch *= 0.5f;
                 if (s.Turning && !p.Lost)
                 {
                     p.Lost = true;
-                    p.LostSide = -Mathf.Sign(tOff);   // he comes round past this shoulder
+                    p.LostSide = -UMath.Sign(tOff);   // he comes round past this shoulder
                     p.NextBehindAt = now + Dice.Range(1.5f, 4f);
                     p.BehindUntil = 0f;
                     if (Settings.LogAttention.Value) Log(s, "turns his back: stops watching his captor, looks the way he turns");
@@ -666,14 +666,14 @@ namespace Mercy
                 // he had him now beyond his reach): he loses him. No stare from a neck at its
                 // limit, no torso twisting after him: he faces where he knelt, head a little down
                 // (listening), and now and then glances over that shoulder as far as it goes.
-                bool lost = !s.CaptorInView || Mathf.Abs(yaw) > reach + Peripheral;
+                bool lost = !s.CaptorInView || UMath.Abs(yaw) > reach + Peripheral;
                 if (lost && !p.Lost)
                 {
                     p.Lost = true;
-                    p.LostSide = Mathf.Abs(yaw) > 1f ? Mathf.Sign(yaw) : (Dice.Value < 0.5f ? -1f : 1f);
+                    p.LostSide = UMath.Abs(yaw) > 1f ? UMath.Sign(yaw) : (Dice.Value < 0.5f ? -1f : 1f);
                     p.NextBehindAt = now + Dice.Range(1.5f, 4f);
                     p.BehindUntil = 0f;
-                    if (Settings.LogAttention.Value && now - p.LostLoggedAt > 10f && (p.LostLoggedAt = now) > 0f) Log(s, $"loses sight of his captor (about {Mathf.Abs(yaw):0} deg round, past what he can turn to: {reach:0} + {Peripheral:0} from the corner of his eye); stops tracking him");
+                    if (Settings.LogAttention.Value && now - p.LostLoggedAt > 10f && (p.LostLoggedAt = now) > 0f) Log(s, $"loses sight of his captor (about {UMath.Abs(yaw):0} deg round, past what he can turn to: {reach:0} + {Peripheral:0} from the corner of his eye); stops tracking him");
                 }
                 else if (!lost && p.Lost)
                 {
@@ -688,27 +688,27 @@ namespace Mercy
                         p.NextBehindAt = p.BehindUntil + Dice.Range(4f, 9f) * M(prof.GlanceEvery);
                     }
                     // Over the shoulder: as far as is comfortable (0.8 of his reach), never the limit.
-                    yaw = now < p.BehindUntil ? p.LostSide * reach * 0.8f : p.LostSide * Mathf.Min(10f, reach * 0.2f);
-                    pitch = Mathf.Max(pitch, 0f) * 0.5f + 8f * (1f - 0.5f * hands);
+                    yaw = now < p.BehindUntil ? p.LostSide * reach * 0.8f : p.LostSide * UMath.Min(10f, reach * 0.2f);
+                    pitch = UMath.Max(pitch, 0f) * 0.5f + 8f * (1f - 0.5f * hands);
                 }
-                else if (Mathf.Abs(yaw) > reach)
+                else if (UMath.Abs(yaw) > reach)
                 {
                     // In the corner of his eye: held a little short of his limit.
-                    yaw = Mathf.Sign(yaw) * reach * 0.92f;
+                    yaw = UMath.Sign(yaw) * reach * 0.92f;
                 }
             }
             else
             {
                 p.Lost = false;
-                if (Mathf.Abs(yaw) > reach + 12f) { yaw = Mathf.Sign(yaw) * reach * 0.85f; pitch += 6f; }
+                if (UMath.Abs(yaw) > reach + 12f) { yaw = UMath.Sign(yaw) * reach * 0.85f; pitch += 6f; }
             }
             // 0.17.0: a glance (anything but his captor) stays within a comfortable 0.75 of his reach:
             // a look further round is a turn of the body (TurnDriver) or nothing, never neck and spine
             // wound to their stops. Following his captor may use the whole reach (kneeling, until he
             // loses him; standing, his body turns to the man).
             float lim = onCaptor ? reach : reach * 0.75f;
-            yaw = Mathf.Clamp(yaw, -lim, lim);
-            pitch = Mathf.Clamp(pitch, -maxUp, maxDown);
+            yaw = UMath.Clamp(yaw, -lim, lim);
+            pitch = UMath.Clamp(pitch, -maxUp, maxDown);
             float speed = Settings.HeadSpeed.Value * M(prof.Speed);
             float smooth = p.Glance == GlanceKind.Captor ? 0.22f : 0.12f;
             p.Yaw = Mathf.SmoothDamp(p.Yaw, yaw, ref p.YawVel, smooth / M(prof.Speed), speed, dt);
@@ -719,8 +719,8 @@ namespace Mercy
         // max (55) kneeling; the hands behind the head go round with it (Kneel.ApplyHands follows
         // HeadDelta). The torso's: Torso turn max standing, Kneeling torso turn max (12) kneeling.
         private static float HeadShare(SurrenderState s) =>
-            Kneel.Active(s) ? Mathf.Min(Settings.KneelHeadYaw.Value, Settings.HeadMaxYaw.Value)
-            : Mathf.Lerp(Settings.HeadMaxYaw.Value, Mathf.Min(Settings.HandsOnHeadYaw.Value, Settings.HeadMaxYaw.Value), Kneel.HandsWeight(s));
+            Kneel.Active(s) ? UMath.Min(Settings.KneelHeadYaw.Value, Settings.HeadMaxYaw.Value)
+            : UMath.Lerp(Settings.HeadMaxYaw.Value, UMath.Min(Settings.HandsOnHeadYaw.Value, Settings.HeadMaxYaw.Value), Kneel.HandsWeight(s));
 
         // 0.16.0: his body doesn't turn after his captor: kneeling (planted knees), or turned away
         // on an order. Then a captor beyond what he can turn his head to is out of view.
@@ -742,8 +742,8 @@ namespace Mercy
         {
             if (s?.Bot == null || !Planted(s)) return true;
             Vector3 bodyF = BodyFwd(s.Bot, s);
-            Vector3 d = point - Perception.Eye(s.Bot); d.y = 0f;
-            if (bodyF.sqrMagnitude < 1e-4f || d.sqrMagnitude < 0.04f) return true;
+            Vector3 d = UMath.Sub(point, Perception.Eye(s.Bot)); d.y = 0f;
+            if (UMath.SqrMagnitude(bodyF) < 1e-4f || UMath.SqrMagnitude(d) < 0.04f) return true;
             return Vector3.Angle(bodyF, d) <= Reach(s) + Peripheral;
         }
 
@@ -757,16 +757,16 @@ namespace Mercy
             {
                 Vector3 a = s.KneelAnchorFwd;
                 a.y = 0f;
-                if (a.sqrMagnitude > 1e-4f) f = a;
+                if (UMath.SqrMagnitude(a) > 1e-4f) f = a;
             }
             f.y = 0f;
-            return f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.zero;
+            return UMath.SqrMagnitude(f) > 1e-4f ? UMath.Normalized(f) : UMath.Vector3Zero;
         }
 
         // The head bone's face and up axes in its own space (see the header: read from the rig,
         // not assumed and not taken from an animated frame).
-        internal static readonly Vector3 HeadFaceLocal = Vector3.up;
-        internal static readonly Vector3 HeadUpLocal = Vector3.left;
+        internal static readonly Vector3 HeadFaceLocal = UMath.Vector3Up;
+        internal static readonly Vector3 HeadUpLocal = UMath.Vector3Left;
         private static readonly Quaternion HeadRigInv = Quaternion.Inverse(Quaternion.LookRotation(HeadFaceLocal, HeadUpLocal));
 
         // The head's world rotation that faces `face` with its crown along `up` (no roll).
@@ -778,11 +778,11 @@ namespace Mercy
         {
             Vector3 f = rot * HeadFaceLocal, u = rot * HeadUpLocal;
             Vector3 flat = f; flat.y = 0f;
-            yaw = flat.sqrMagnitude > 1e-6f && bodyF.sqrMagnitude > 1e-6f ? Vector3.SignedAngle(bodyF, flat, Vector3.up) : 0f;
-            pitch = -Mathf.Asin(Mathf.Clamp(f.normalized.y, -1f, 1f)) * Mathf.Rad2Deg;
-            Vector3 upright = Vector3.ProjectOnPlane(Vector3.up, f);
+            yaw = UMath.SqrMagnitude(flat) > 1e-6f && UMath.SqrMagnitude(bodyF) > 1e-6f ? Vector3.SignedAngle(bodyF, flat, UMath.Vector3Up) : 0f;
+            pitch = -UMath.Asin(UMath.Clamp(UMath.Normalized(f).y, -1f, 1f)) * Mathf.Rad2Deg;
+            Vector3 upright = Vector3.ProjectOnPlane(UMath.Vector3Up, f);
             Vector3 crown = Vector3.ProjectOnPlane(u, f);
-            roll = upright.sqrMagnitude > 1e-6f && crown.sqrMagnitude > 1e-6f ? -Vector3.SignedAngle(upright, crown, f) : 0f;
+            roll = UMath.SqrMagnitude(upright) > 1e-6f && UMath.SqrMagnitude(crown) > 1e-6f ? -Vector3.SignedAngle(upright, crown, f) : 0f;
         }
 
         // Once per bot: the rig's axes against his animated head. Every EFT body shares the one
@@ -793,11 +793,11 @@ namespace Mercy
             PresenceState p = s.Look;
             if (p.RigChecked) return p.RigOk;
             Vector3 bf = pl.Transform.Original.forward; bf.y = 0f;
-            if (bf.sqrMagnitude < 1e-4f) return false;
+            if (UMath.SqrMagnitude(bf) < 1e-4f) return false;
             bf.Normalize();
             HeadAngles(head.rotation, bf, out float y, out float pt, out float r);
             Vector3 u = head.rotation * HeadUpLocal;
-            bool ok = Mathf.Abs(y) < 75f && Mathf.Abs(pt) < 60f && u.y > 0.3f;
+            bool ok = UMath.Abs(y) < 75f && UMath.Abs(pt) < 60f && u.y > 0.3f;
             if (!ok && ++p.RigBad < 30) return false;   // one odd frame (a flinch, a stumble) is not the rig
             p.RigChecked = true;
             p.RigOk = ok;
@@ -824,26 +824,26 @@ namespace Mercy
             if (p.W <= 0f && fl <= 0f) return;
             if (!RigCheck(pl, s, head)) return;
             Vector3 bodyF = BodyFwd(pl, s);
-            if (bodyF.sqrMagnitude < 1e-4f) return;
+            if (UMath.SqrMagnitude(bodyF) < 1e-4f) return;
             Quaternion anim = head.rotation;
-            Vector3 face = Quaternion.AngleAxis(p.Yaw, Vector3.up) * bodyF;
-            Vector3 side = Vector3.Cross(Vector3.up, face);
+            Vector3 face = Quaternion.AngleAxis(p.Yaw, UMath.Vector3Up) * bodyF;
+            Vector3 side = UMath.Cross(UMath.Vector3Up, face);
             face = Quaternion.AngleAxis(p.Pitch, side) * face;
-            Quaternion want = Quaternion.Slerp(anim, HeadRotationFor(face, Vector3.up), p.W);
+            Quaternion want = Quaternion.Slerp(anim, HeadRotationFor(face, UMath.Vector3Up), p.W);
             if (fl > 0.001f)
             {
                 Vector3 wf = want * HeadFaceLocal; wf.y = 0f;
-                Vector3 wr = wf.sqrMagnitude > 1e-6f ? Vector3.Cross(Vector3.up, wf.normalized) : side;
-                want = Quaternion.AngleAxis(-fl * 10f * p.FlinchSide, Vector3.up) * Quaternion.AngleAxis(fl * 16f, wr) * want;
+                Vector3 wr = UMath.SqrMagnitude(wf) > 1e-6f ? UMath.Cross(UMath.Vector3Up, UMath.Normalized(wf)) : side;
+                want = Quaternion.AngleAxis(-fl * 10f * p.FlinchSide, UMath.Vector3Up) * Quaternion.AngleAxis(fl * 16f, wr) * want;
             }
             Quaternion q = want * Quaternion.Inverse(anim);
             q.ToAngleAxis(out float ang, out Vector3 ax);
             if (ang > 180f) ang -= 360f;
-            if (Mathf.Abs(ang) > 110f) q = Quaternion.AngleAxis(Mathf.Sign(ang) * 110f, ax);   // safety net only
+            if (UMath.Abs(ang) > 110f) q = Quaternion.AngleAxis(UMath.Sign(ang) * 110f, ax);   // safety net only
             Transform neck = b.Neck;
             if (neck != null && head.IsChildOf(neck) && neck != head)
             {
-                Quaternion qn = Quaternion.Slerp(Quaternion.identity, q, 0.4f);
+                Quaternion qn = Quaternion.Slerp(UMath.QuaternionIdentity, q, 0.4f);
                 neck.rotation = qn * neck.rotation;
             }
             head.rotation = q * anim;
@@ -867,12 +867,12 @@ namespace Mercy
             HeadAngles(anim, bodyF, out float ay, out float ap, out float ar);
             HeadAngles(head.rotation, bodyF, out float hy, out float hp, out float hr);
             float chest = 0f;
-            if (ArmPose.TorsoFrame(pl, pl.PlayerBones, out _, out _, out Vector3 tf)) { tf.y = 0f; if (tf.sqrMagnitude > 1e-4f) chest = Vector3.SignedAngle(bodyF, tf, Vector3.up); }
+            if (ArmPose.TorsoFrame(pl, pl.PlayerBones, out _, out _, out Vector3 tf)) { tf.y = 0f; if (UMath.SqrMagnitude(tf) > 1e-4f) chest = Vector3.SignedAngle(bodyF, tf, UMath.Vector3Up); }
             string captor = "none";
             if (s.Captor != null)
             {
-                Vector3 d = s.Captor.Position - pl.Position; d.y = 0f;
-                if (d.sqrMagnitude > 0.01f) captor = $"{Vector3.SignedAngle(bodyF, d, Vector3.up):+0;-0;0} deg, {d.magnitude:0.0} m";
+                Vector3 d = UMath.Sub(s.Captor.Position, pl.Position); d.y = 0f;
+                if (UMath.SqrMagnitude(d) > 0.01f) captor = $"{Vector3.SignedAngle(bodyF, d, UMath.Vector3Up):+0;-0;0} deg, {UMath.Magnitude(d):0.0} m";
             }
             MovementContext mc = pl.MovementContext;
             MercyPlugin.Log.LogInfo($"{s.Name}: gaze: {(Kneel.Active(s) ? "kneeling" : "standing")}{(s.HandsOnHead ? ", hands on head" : "")}; captor at {captor}; " +
@@ -884,17 +884,17 @@ namespace Mercy
         // for the hands on the head: they sit on the head wherever it points, never the reverse.
         internal static bool SkullFrame(SurrenderState s, out Vector3 fwd, out Vector3 up, out Vector3 right)
         {
-            fwd = up = right = Vector3.zero;
+            fwd = up = right = UMath.Vector3Zero;
             if (s.Look.HeadFrame != Time.frameCount) return false;
             Quaternion r = s.Look.HeadFinal;
             fwd = r * HeadFaceLocal;
             up = r * HeadUpLocal;
-            right = Vector3.Cross(up, fwd).normalized;
-            return right.sqrMagnitude > 0.5f;
+            right = UMath.Normalized(UMath.Cross(up, fwd));
+            return UMath.SqrMagnitude(right) > 0.5f;
         }
 
         // This frame's head turn, for the kneel's hands (identity if the head wasn't turned).
         internal static Quaternion HeadDelta(SurrenderState s) =>
-            s.Look.HeadFrame == Time.frameCount ? s.Look.HeadDelta : Quaternion.identity;
+            s.Look.HeadFrame == Time.frameCount ? s.Look.HeadDelta : UMath.QuaternionIdentity;
     }
 }

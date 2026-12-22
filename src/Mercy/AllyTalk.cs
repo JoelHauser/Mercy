@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using EFT;
 using HarmonyLib;
 using UnityEngine;
@@ -44,10 +46,11 @@ namespace Mercy
         internal static void Clear() { _anySpokeAt = -100f; Hushed = 0; }
     }
 
-    [HarmonyPatch(typeof(BaseSpeaker), nameof(BaseSpeaker.Play), new[] { typeof(EPhraseTrigger), typeof(ETagStatus), typeof(bool), typeof(int?) })]
-    internal static class AllyTalkPatch
+    internal sealed class AllyTalkPatch : MercyPatch
     {
-        [HarmonyPrefix]
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(BaseSpeaker), nameof(BaseSpeaker.Play));
+
+        [PatchPrefix]
         private static bool Prefix(BaseSpeaker __instance, EPhraseTrigger trigger, ref TagBank __result)
         {
             if (!Allies.Any) return true;

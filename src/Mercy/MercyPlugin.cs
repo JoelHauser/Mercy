@@ -2,9 +2,12 @@ using System;
 using System.Collections.Generic;
 using BepInEx;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using DrakiaXYZ.BigBrain.Brains;
-using HarmonyLib;
+using SPTushonka.Reflection.Il2Cpp;
 using UnityEngine;
+
+using DeathAction = Il2CppSystem.Action<EFT.Player, EFT.IPlayer, EFT.Ballistics.DamageInfo, EBodyPart>;
 
 namespace Mercy
 {
@@ -13,11 +16,11 @@ namespace Mercy
     // he's held; a postfix on Player.VisualPass poses the arms.
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
     [BepInDependency("xyz.drakia.bigbrain", "1.5.0")]
-    public class MercyPlugin : BaseUnityPlugin
+    public class MercyPlugin : BasePlugin
     {
         public const string PluginGuid = "com.mybutthasarash.mercy";
         public const string PluginName = "Mercy";
-        public const string PluginVersion = "1.1.1";
+        public const string PluginVersion = "2.0.0";
 
         // Brain names, as SAIN lists them: Scavs (Assault, CursAssault) and PMCs
         // (PmcBear, PmcUsec, plus SPT's "PMC").
@@ -49,16 +52,15 @@ namespace Mercy
             if (brain == null) return false;
             return Brains.Contains(brain) || (BossLayersRegistered && BossBrains.Contains(brain));
         }
-        internal static Harmony Harmony;
 
-        internal static ManualLogSource Log;
+        internal static new ManualLogSource Log;
         private static readonly Dictionary<string, float> ErrorLoggedAt = new Dictionary<string, float>();
 
         private readonly HotReloadTeardown _teardown = new HotReloadTeardown();
 
-        private void Awake()
+        public override void Load()
         {
-            Log = Logger;
+            Log = base.Log;
             Settings.Bind(Config);
             FastAccess.Warn = m => Log?.LogWarning(m);   // 0.20.1: a compiled SAIN reader fell back to reflection
             _teardown.Add(() => FastAccess.Warn = null);
@@ -80,16 +82,16 @@ namespace Mercy
             if (BossLayersRegistered) Captors.RegisterLayers(BossBrains, Settings.CaptorPriority.Value);
             // 0.24.0: keep-away legs for released men (Escape.cs): above SAIN's combat layers and
             // ORBIT, below SAIN's avoid-threat layer (80). Inert unless Escape runs a leg for him.
-            int keepAway = UnityEngine.Mathf.Clamp(Settings.CaptorPriority.Value + 2, 1, Settings.LayerPriority.Value - 1);
+            int keepAway = UMath.Clamp(Settings.CaptorPriority.Value + 2, 1, Settings.LayerPriority.Value - 1);
             Escape.RegisterLayers(Brains, keepAway);
             if (BossLayersRegistered) Escape.RegisterLayers(BossBrains, keepAway);
             // 0.16.0: debug scenarios hold their bots until all are ready (inert for every other
             // bot: active only for a bot in ScenarioStaging.Held). Above the surrender layer.
-            ScenarioStaging.RegisterLayers(Brains, Mathf.Min(200, Settings.LayerPriority.Value + 3));
+            ScenarioStaging.RegisterLayers(Brains, UMath.Min(200, Settings.LayerPriority.Value + 3));
             // Allies (2026-12-10): above SAIN's combat layers and ORBIT, below avoid-threat (80) and
             // every other layer of ours. Inert unless Allies has this bot (and no fight on).
 #if ALLIES
-            int ally = Mathf.Clamp(Settings.AllyPriority.Value, 1, Mathf.Min(79, Settings.CaptorPriority.Value - 1));
+            int ally = UMath.Clamp(Settings.AllyPriority.Value, 1, UMath.Min(79, Settings.CaptorPriority.Value - 1));
             Allies.RegisterLayers(Brains, ally);
             if (BossLayersRegistered) Allies.RegisterLayers(BossBrains, ally);
 #endif
@@ -100,10 +102,13 @@ namespace Mercy
             _teardown.Add(DebugProne.Clear);
             _teardown.Add(DebugKnockdown.Clear);
             // 0.29.0: confirmed deaths for the boss last-survivor rule (fires on death only, not despawn).
-            EFT.Player.OnPlayerDeadStatic += BossSquad.OnDeath;
-            EFT.Player.OnPlayerDeadStatic += Truce.OnDeath;   // allies: a kill turns his whole squad
-            _teardown.Add(() => EFT.Player.OnPlayerDeadStatic -= Truce.OnDeath);
-            _teardown.Add(() => EFT.Player.OnPlayerDeadStatic -= BossSquad.OnDeath);
+            // IL2CPP delegates, kept so the teardown removes these same objects.
+            DeathAction bossDeath = (Action<EFT.Player, EFT.IPlayer, EFT.Ballistics.DamageInfo, EBodyPart>)BossSquad.OnDeath;
+            DeathAction truceDeath = (Action<EFT.Player, EFT.IPlayer, EFT.Ballistics.DamageInfo, EBodyPart>)Truce.OnDeath;   // allies: a kill turns his whole squad
+            EFT.Player.add_OnPlayerDeadStatic(bossDeath);
+            EFT.Player.add_OnPlayerDeadStatic(truceDeath);
+            _teardown.Add(() => EFT.Player.remove_OnPlayerDeadStatic(truceDeath));
+            _teardown.Add(() => EFT.Player.remove_OnPlayerDeadStatic(bossDeath));
             _teardown.Add(BossSquad.Clear);
             // 0.20.1: the loot lookup cache holds scene objects and items; a hot-reloaded assembly
             // never unloads, so anything its statics keep stays referenced for the session.
@@ -121,14 +126,13 @@ namespace Mercy
             _teardown.Add(ErrorLoggedAt.Clear);
             _teardown.Add(() => { Presence.TestNeutral = Presence.TestDiag = false; });   // 0.18.0
 
-            var harmony = new Harmony(PluginGuid);
-            harmony.PatchAll(typeof(MercyPlugin).Assembly);
-            Harmony = harmony;   // late patches (SAIN, found at raid start) go through the same instance
-            _teardown.Add(harmony.UnpatchSelf);
-            _teardown.Add(() => Harmony = null);
+            MercyPatch.EnableAll();
+            _teardown.Add(MercyPatch.DisableAll);   // the late ones too (SAIN, COMET, found at raid start)
 
-            _teardown.Own(gameObject.AddComponent<Runtime>());
-            _teardown.Own(gameObject.AddComponent<RuntimeGui>());
+            // BasePlugin is no MonoBehaviour on IL2CPP: the per-frame work runs on two injected components.
+            Il2CppInjection.RegisterAll(typeof(MercyPlugin).Assembly, Log);
+            _teardown.Own(AddComponent<Runtime>());
+            _teardown.Own(AddComponent<RuntimeGui>());
             _teardown.Add(Perf.Reset);
             // Runs first: despawns scenario bots and lifts their overrides while the registry
             // and patches still exist.
@@ -138,7 +142,11 @@ namespace Mercy
             Log.LogInfo($"{PluginName} {PluginVersion} loaded; surrender layer at priority {Settings.LayerPriority.Value}");
         }
 
-        private void OnDestroy() => _teardown.Run(Logger);
+        public override bool Unload()
+        {
+            _teardown.Run(Log);
+            return true;
+        }
 
         // JIT-compile our own methods at startup (the loading screen), not in the frame of the
         // first surrender, first gesture or first pick-up. Mono implements PrepareMethod as a

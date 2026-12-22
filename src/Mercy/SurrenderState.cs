@@ -323,7 +323,7 @@ namespace Mercy
 
         // Set by Player.BeingHitAction (bullets, melee, explosions; never bleeding).
         internal bool WasHit;
-        internal System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float> HitHandler;
+        internal HitAction HitHandler;
 
         internal Vector3 LastPosition;
         internal float NextCheck;
@@ -502,6 +502,9 @@ namespace Mercy
         internal readonly Vector3[] ArmUpAlong = new Vector3[2], ArmUpHinge = new Vector3[2], ArmForeAlong = new Vector3[2], ArmForeHinge = new Vector3[2];
         internal readonly bool[] ArmAxisOk = new bool[2];
         internal int ArmAxisTries;
+        // 5.0: where this frame's pose is written (ArmPosePatch).
+        internal int IkQueuedFrame = -1, IkMissed, PosedWhere;
+        internal bool PosePending;
         internal HandRig Hands;             // finger and twist bones (ArmPose.HandsOf, found once)
         internal bool HandsLooked;
 
@@ -663,7 +666,7 @@ namespace Mercy
             Retries = 0;
             HideMoving = false;
             if (p != Phase.Recovering && p != Phase.PickingUp) Scrambling = false;
-            ProgressFrom = Bot != null ? Bot.Position : Vector3.zero;
+            ProgressFrom = Bot != null ? Bot.Position : UMath.Vector3Zero;
             ProgressSince = Time.time;
             if (quiet && !Settings.VerboseLogs.Value) return;
             MercyPlugin.Log.LogInfo(old == p

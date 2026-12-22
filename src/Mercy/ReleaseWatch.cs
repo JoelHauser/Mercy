@@ -44,7 +44,7 @@ namespace Mercy
 
         private static readonly List<Entry> Entries = new List<Entry>(4);
         private static readonly float[] ReportAt = { 15f, 30f, 60f, 90f, 120f };
-        private static float Limit => Mathf.Max(Settings.ReleaseWatchSeconds.Value, Settings.EscapeMemory.Value);
+        private static float Limit => UMath.Max(Settings.ReleaseWatchSeconds.Value, Settings.EscapeMemory.Value);
 
         internal static int Count => Entries.Count;
 
@@ -73,7 +73,7 @@ namespace Mercy
                 try { if (o != null) layer = BrainManager.GetActiveLayerName(o); } catch { }
                 if (!string.IsNullOrEmpty(layer) && layer != "Mercy_Surrender") { e.AiAt = now; e.AiLayer = layer; }
             }
-            if (e.AiAt >= 0f && e.AiMoveAt < 0f && e.Bot.Velocity.sqrMagnitude > 0.5f * 0.5f) e.AiMoveAt = now;
+            if (e.AiAt >= 0f && e.AiMoveAt < 0f && UMath.SqrMagnitude(e.Bot.Velocity) > 0.5f * 0.5f) e.AiMoveAt = now;
             if ((e.AiAt >= 0f && e.AiMoveAt >= 0f) || now - e.Since > 10f) LogTimeline(e, now);
         }
 
@@ -160,7 +160,7 @@ namespace Mercy
             try { if (o != null) layer = BrainManager.GetActiveLayerName(o) ?? "?"; } catch { }
             float fromHeld = Perception.Flat(e.Bot.Position, e.HeldAt);
             float fromHand = Perception.Flat(e.Bot.Position, e.HandedAt);
-            bool moving = e.Bot.Velocity.sqrMagnitude > 0.3f * 0.3f;
+            bool moving = UMath.SqrMagnitude(e.Bot.Velocity) > 0.3f * 0.3f;
             string pose = e.Bot.PoseLevel < 0.5f ? "crouched" : "standing";
             Player enemy = Perception.PlayerOf(o?.Memory?.GoalEnemy?.Person);
             string target = enemy != null ? Restraint.Name(enemy) : "none";

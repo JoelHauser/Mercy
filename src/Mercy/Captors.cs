@@ -175,7 +175,7 @@ namespace Mercy
             if (!Perception.Recognises(o, s.Bot))
             {
                 if (Pending.Count < 16) Pending[s] = o;
-                MercyPlugin.Log.LogInfo($"{Restraint.Name(captor)}: hasn't seen {s.Name} give up ({Vector3.Distance(captor.Position, s.Bot.Position):0} m); the surrender is unanswered for now");
+                MercyPlugin.Log.LogInfo($"{Restraint.Name(captor)}: hasn't seen {s.Name} give up ({UMath.Distance(captor.Position, s.Bot.Position):0} m); the surrender is unanswered for now");
                 return;
             }
             // 0.28.4: decided from the next frame on (one decision per frame), not inside the surrender
@@ -218,7 +218,7 @@ namespace Mercy
         {
             Player captor = o.GetPlayer;
             var log = new StringBuilder();
-            log.Append($"{Restraint.Name(captor)} ({captor.Profile?.Info?.Settings?.Role}): {s.Name} surrenders to him ({Vector3.Distance(captor.Position, s.Bot.Position):0} m): ");
+            log.Append($"{Restraint.Name(captor)} ({captor.Profile?.Info?.Settings?.Role}): {s.Name} surrenders to him ({UMath.Distance(captor.Position, s.Bot.Position):0} m): ");
 
             string notPractical = Impractical(o, s, out bool allied);
             float mercy = Restraint.Mercy(captor, SurrenderRegistry.HistoryOf(captor));
@@ -230,8 +230,8 @@ namespace Mercy
             if (notPractical == null)
             {
                 // Squadmates close by to back him make taking a prisoner a little more attractive.
-                int backing = Mathf.Min(2, Reactions.FreeAlliesNear(o, captor));
-                float chance = Mathf.Clamp01(Settings.AcceptChance.Value * mercy * (1f + 0.1f * backing));
+                int backing = UMath.Min(2, Reactions.FreeAlliesNear(o, captor));
+                float chance = UMath.Clamp01(Settings.AcceptChance.Value * mercy * (1f + 0.1f * backing));
                 float roll = Dice.Value;
                 log.Append($"practical, mercy x{mercy:0.00}, {backing} squadmate(s) near, take chance {chance:0.00}, roll {roll:0.00}; ");
                 if (roll < chance)
@@ -247,7 +247,7 @@ namespace Mercy
             // At a limit or busy himself: a free squadmate in sight may take him.
             if (!allied && TryHandToSquad(s, o, log)) { MercyPlugin.Log.LogInfo(log.ToString()); return; }
 
-            float spare = Mathf.Clamp(Settings.SpareChance.Value * mercy, 0f, 0.98f);
+            float spare = UMath.Clamp(Settings.SpareChance.Value * mercy, 0f, 0.98f);
             float r2 = Dice.Value;
             log.Append($"; spare chance {spare:0.00}, roll {r2:0.00}");
             if (r2 < spare)
@@ -302,7 +302,7 @@ namespace Mercy
             // His situation: something else to deal with, or no practical way to hold him.
             if (Restraint.OtherThreat(o, s.Bot, out string threat)) { f *= 1.6f; why.Append($", busy with {threat} x1.6"); }
             else if (notPractical != null) { f *= 1.3f; why.Append($", {notPractical} x1.3"); }
-            float d = Vector3.Distance(captor.Position, s.Bot.Position);
+            float d = UMath.Distance(captor.Position, s.Bot.Position);
             if (d > Settings.AcceptRange.Value) { f *= 1.4f; why.Append($", {d:0} m away x1.4"); }
             else if (d < 8f) { f *= 0.7f; why.Append($", right by him ({d:0} m) x0.7"); }
             // Who the man is: a rival is worth more attention; a man with little on him, less.
@@ -312,11 +312,11 @@ namespace Mercy
             float kit = mh.KitValue;
             if (kit > 0f && Settings.KitValueFull.Value > 0f)
             {
-                float k = Mathf.Lerp(1.3f, 0.6f, Mathf.Clamp01(kit / Settings.KitValueFull.Value));
+                float k = UMath.Lerp(1.3f, 0.6f, UMath.Clamp01(kit / Settings.KitValueFull.Value));
                 f *= k; why.Append($", kit {kit / 1000f:0}k x{k:0.00}");
             }
-            float influence = Mathf.Clamp01(Settings.IgnoreInfluence.Value);
-            float chance = Mathf.Clamp(Settings.IgnoreChance.Value * Mathf.Lerp(1f, f, influence), 0f, 0.9f);
+            float influence = UMath.Clamp01(Settings.IgnoreInfluence.Value);
+            float chance = UMath.Clamp(Settings.IgnoreChance.Value * UMath.Lerp(1f, f, influence), 0f, 0.9f);
             float roll = Dice.Value;
             log.Append($"ignore chance {chance:0.00} ({why}; influence {influence:0.0}), roll {roll:0.00}; ");
             if (roll >= chance) return false;
@@ -373,7 +373,7 @@ namespace Mercy
             if (ByBot.ContainsKey(c)) return "already guarding someone";   // one prisoner per bot
             if (!(c.HandsController is Player.FirearmController)) return "no gun in his hands";
             if (Arsenal.OutOfAmmo(o)) return "out of ammo";
-            float d = Vector3.Distance(c.Position, s.Bot.Position);
+            float d = UMath.Distance(c.Position, s.Bot.Position);
             // Beyond the guard range he can still take him if he can walk up (a complete NavMesh
             // path; he only walks while nothing threatens him: Captors.Check / Approach).
             if (d > Settings.AcceptRange.Value &&
@@ -405,7 +405,7 @@ namespace Mercy
             if (g == null || !Settings.BotCaptors.Value) return false;
             for (int i = 0; i < g.MembersCount; i++)
             {
-                BotOwner m = g.Member(i);
+                BotOwner m = g.BotAt(i);
                 if (m == null || m == from || m.IsDead) continue;
                 if (Impractical(m, s, out _) != null) continue;
                 log.Append($"; squadmate {Restraint.Name(m.GetPlayer)} takes him instead");
@@ -465,7 +465,7 @@ namespace Mercy
             cs.Plan.Add(OrderKind.Leave);
             cs.Step = 0;
             cs.AwaitKneel = false;
-            cs.HoldUntil = Mathf.Max(cs.HoldUntil, Time.time + 40f);
+            cs.HoldUntil = UMath.Max(cs.HoldUntil, Time.time + 40f);
             MercyPlugin.Log.LogInfo($"{cs.Name}: plan forced: {cs.PlanName} (holds him at least 40 s)");
             return null;
         }
@@ -483,7 +483,7 @@ namespace Mercy
             cs.CloseDecided = true;
             cs.Close = false;
             cs.AwaitKneel = false;
-            cs.HoldUntil = Mathf.Max(cs.HoldUntil, Time.time + 30f + 5f * steps.Length);
+            cs.HoldUntil = UMath.Max(cs.HoldUntil, Time.time + 30f + 5f * steps.Length);
             MercyPlugin.Log.LogInfo($"{cs.Name}: plan forced: {cs.PlanName} ({string.Join(", ", cs.Plan)}; holds him at least {cs.HoldUntil - Time.time:0} s)");
             return null;
         }
@@ -535,7 +535,7 @@ namespace Mercy
             s.FaceSet = false;
             // 0.23.0: a new custody: nothing of a previous "being left" carries over.
             s.LeftSince = -1f; s.LeftEvidence = 0f; s.LeftDecideAt = -1f; s.LeftCoveredLogged = s.LeftCancelLogged = false;
-            s.ClosestDist = Vector3.Distance(c.Position, s.Bot.Position);
+            s.ClosestDist = UMath.Distance(c.Position, s.Bot.Position);
             s.Accept(takingOver ? $"{cs.Name} takes over custody" : $"{cs.Name} takes custody");
             Restraint.Set(s, o, RestraintKind.Respect, why, squad: true);
             Restraint.InformSquad(s, o, "prisoner", custody: true);
@@ -566,8 +566,8 @@ namespace Mercy
             // Kneel (0.12.0): a held man is put on his knees; Leave later gets him up calmly.
             cs.Plan.Add(OrderKind.Leave);
             cs.Step = 0;
-            if (cs.PlanName.StartsWith("disarm and release")) cs.HoldUntil = Mathf.Min(cs.HoldUntil, Time.time + Settings.HoldMin.Value);
-            cs.HoldUntil = Mathf.Max(cs.HoldUntil, Time.time + 6f + 4f * (cs.Plan.Count - 1));
+            if (cs.PlanName.StartsWith("disarm and release")) cs.HoldUntil = UMath.Min(cs.HoldUntil, Time.time + Settings.HoldMin.Value);
+            cs.HoldUntil = UMath.Max(cs.HoldUntil, Time.time + 6f + 4f * (cs.Plan.Count - 1));
         }
 
         // ---- custody upkeep ------------------------------------------------------------
@@ -634,7 +634,7 @@ namespace Mercy
                 if (Restraint.TryGet(s.Bot, o.GetPlayer, out RestraintEntry e) && now < e.Until) { Pending.Remove(s); continue; }
                 if (!Perception.Recognises(o, s.Bot)) continue;
                 Pending.Remove(s);
-                MercyPlugin.Log.LogInfo($"{Restraint.Name(o.GetPlayer)}: now sees {s.Name} with his hands up ({Vector3.Distance(o.GetPlayer.Position, s.Bot.Position):0} m)");
+                MercyPlugin.Log.LogInfo($"{Restraint.Name(o.GetPlayer)}: now sees {s.Name} with his hands up ({UMath.Distance(o.GetPlayer.Position, s.Bot.Position):0} m)");
                 Decide(s, o);
             }
             PendingScratch.Clear();
@@ -711,7 +711,7 @@ namespace Mercy
                     bool quiet = cs.QuietSince >= 0f && now - cs.QuietSince >= Settings.QuietBeforeGuarding.Value;
                     if (committed || !quiet) return;
                     SetMode(cs, CaptorMode.Guard, $"quiet for {now - cs.QuietSince:0.0} s");
-                    cs.NextOrderAt = Mathf.Max(cs.NextOrderAt, now + 1f);
+                    cs.NextOrderAt = UMath.Max(cs.NextOrderAt, now + 1f);
                     cs.LostSightSince = -1f;
                     return;   // guarding resumes next check
             }
@@ -725,7 +725,7 @@ namespace Mercy
             {
                 CaptorLoot.Step(cs, s, now, t);
                 if (CaptorLoot.Fetching(cs.Bot)) return;
-                cs.NextOrderAt = Mathf.Max(cs.NextOrderAt, now + Dice.Range(0.5f, 1.2f));
+                cs.NextOrderAt = UMath.Max(cs.NextOrderAt, now + Dice.Range(0.5f, 1.2f));
             }
             Approach(cs, s, now, t, sees);
             if (!cs.Approaching) Glances(cs, s, now);
@@ -755,14 +755,14 @@ namespace Mercy
                 if (!ByBot.ContainsKey(cs.Bot) || s.Custody != cs) return;
                 if (now < cs.NextOrderAt) return;
             }
-            OrderKind next = cs.Plan[Mathf.Min(cs.Step, cs.Plan.Count - 1)];
+            OrderKind next = cs.Plan[UMath.Min(cs.Step, cs.Plan.Count - 1)];
             // 0.16.0: his gear, once it is all on the ground and he is under control (a choice per
             // item: now, later, never). Before he's let go too.
             if (CaptorLoot.Step(cs, s, now, t)) return;
             // 0.18.0: CaptorLoot.Step may have put a Turn around in front of this step (wants the
             // gear, not with him watching). 0.16-0.17 kept the step read above: the old order was
             // given again and Step++ skipped the turn ("orders him to turn around first", never given).
-            next = cs.Plan[Mathf.Min(cs.Step, cs.Plan.Count - 1)];
+            next = cs.Plan[UMath.Min(cs.Step, cs.Plan.Count - 1)];
             if (next == OrderKind.Leave)
             {
                 // 0.23.0: gear he lacks is asked for before the end (GearNeeds: one slot at a time,
@@ -785,7 +785,7 @@ namespace Mercy
             {
                 WaitLog(cs, s, next, cant);
                 cs.NextOrderAt = now + 1f;
-                if (cant == "out of range" || cant == "no clear line") cs.NextApproachAt = Mathf.Min(cs.NextApproachAt, now);
+                if (cant == "out of range" || cant == "no clear line") cs.NextApproachAt = UMath.Min(cs.NextApproachAt, now);
                 else if (++cs.OrderFailures >= 8) End(cs, $"couldn't give orders ({cant})");
                 return;
             }
@@ -894,7 +894,7 @@ namespace Mercy
                 return true;
             }
             if (Settings.LogDecisions.Value)
-                MercyPlugin.Log.LogInfo($"{cs.Name}: puts {s.Name} on his knees ({Vector3.Distance(cs.Bot.Position, s.Bot.Position):0.0} m, covering him{(why != null ? "; " + why : "")})");
+                MercyPlugin.Log.LogInfo($"{cs.Name}: puts {s.Name} on his knees ({UMath.Distance(cs.Bot.Position, s.Bot.Position):0.0} m, covering him{(why != null ? "; " + why : "")})");
             return true;
         }
 
@@ -927,7 +927,7 @@ namespace Mercy
             if (cs.CloseDecided && !cs.Close) return false;
             // Control first: hands up and empty (the held gun on the ground), no order in progress.
             if (s.Weight < 0.95f || s.DropPending || s.HandsPending || !Arsenal.HandsEmpty(s.Bot) || Kneel.Active(s) || s.OrderedMove || s.Treating) return false;
-            float d = Vector3.Distance(cs.Bot.Position, s.Bot.Position);
+            float d = UMath.Distance(cs.Bot.Position, s.Bot.Position);
             float standoff = Settings.CaptorStandoff.Value;
             if (d <= standoff + 1.5f) { cs.CloseDecided = true; return false; }
             if (!cs.CloseDecided)
@@ -936,7 +936,7 @@ namespace Mercy
                 bool kept = Arsenal.GunOnBody(s.Bot) != null || Arsenal.HasMelee(s.Bot);
                 int backing = Reactions.FreeAlliesNear(cs.Owner, cs.Bot);
                 float hurt = cs.Bot.HealthController != null ? NaturalSurrender.Injury(cs.Bot, out _) : 0f;
-                float chance = Mathf.Clamp01(Settings.CaptorCloseChance.Value * (kept ? 0.6f : 1f) * (1f + 0.15f * Mathf.Min(2, backing)) * (1f - 0.6f * hurt));
+                float chance = UMath.Clamp01(Settings.CaptorCloseChance.Value * (kept ? 0.6f : 1f) * (1f + 0.15f * UMath.Min(2, backing)) * (1f - 0.6f * hurt));
                 float roll = Dice.Value;
                 cs.Close = roll < chance;
                 if (Settings.LogDecisions.Value)
@@ -963,7 +963,7 @@ namespace Mercy
             cs.PathIssued = false;
             cs.GlanceUntil = 0f;
             if (Settings.LogDecisions.Value)
-                MercyPlugin.Log.LogInfo($"{cs.Name}: closes in on {s.Name} ({d:0.0} m -> {Vector3.Distance(cs.CloseSpot, s.Bot.Position):0.0} m, try {cs.CloseTries}/2), gun on him");
+                MercyPlugin.Log.LogInfo($"{cs.Name}: closes in on {s.Name} ({d:0.0} m -> {UMath.Distance(cs.CloseSpot, s.Bot.Position):0.0} m, try {cs.CloseTries}/2), gun on him");
             return true;
         }
 
@@ -971,23 +971,23 @@ namespace Mercy
         {
             why = "no candidate";
             Vector3 pr = s.Bot.Position;
-            Vector3 dir = cs.Bot.Position - pr; dir.y = 0f;
-            if (dir.sqrMagnitude < 0.01f) { why = "on top of him"; return false; }
+            Vector3 dir = UMath.Sub(cs.Bot.Position, pr); dir.y = 0f;
+            if (UMath.SqrMagnitude(dir) < 0.01f) { why = "on top of him"; return false; }
             dir.Normalize();
             bool gun = s.DroppedWeapon != null && !s.GunGone;
-            float now = Vector3.Distance(cs.Bot.Position, pr);
+            float now = UMath.Distance(cs.Bot.Position, pr);
             for (int i = 0; i < CloseAngles.Length; i++)
             {
-                Vector3 c = pr + Quaternion.AngleAxis(CloseAngles[i], Vector3.up) * dir * standoff;
+                Vector3 c = UMath.Add(pr, UMath.Mul(Quaternion.AngleAxis(CloseAngles[i], UMath.Vector3Up) * dir, standoff));
                 if (!UnityEngine.AI.NavMesh.SamplePosition(c, out UnityEngine.AI.NavMeshHit hit, 0.6f, UnityEngine.AI.NavMesh.AllAreas)) { why = "off the NavMesh"; continue; }
                 Vector3 spot = hit.position;
-                if (Mathf.Abs(spot.y - pr.y) > 0.6f) { why = "another level"; continue; }
-                if (gun && (spot - s.DropPosition).sqrMagnitude < 1.3f * 1.3f) { why = "on his dropped gun"; continue; }
-                float sd = Vector3.Distance(spot, pr);
+                if (UMath.Abs(spot.y - pr.y) > 0.6f) { why = "another level"; continue; }
+                if (gun && UMath.SqrMagnitude((UMath.Sub(spot, s.DropPosition))) < 1.3f * 1.3f) { why = "on his dropped gun"; continue; }
+                float sd = UMath.Distance(spot, pr);
                 if (sd < 2.2f || sd > now - 1.2f) { why = "not closer"; continue; }
-                if (!Perception.LineClear(spot + Vector3.up * 1.5f, Perception.Chest(s.Bot))) { why = "no line to him from there"; continue; }
+                if (!Perception.LineClear(UMath.Add(spot, UMath.Mul(UMath.Vector3Up, 1.5f)), Perception.Chest(s.Bot))) { why = "no line to him from there"; continue; }
                 if (!Perception.PathTo(cs.Bot.Position, spot, out Vector3[] corners, out string pw)) { why = pw; continue; }
-                if (PathLength(corners) > 2f * Vector3.Distance(cs.Bot.Position, spot) + 2f) { why = "the way round is too long"; continue; }
+                if (PathLength(corners) > 2f * UMath.Distance(cs.Bot.Position, spot) + 2f) { why = "the way round is too long"; continue; }
                 cs.CloseSpot = spot;
                 cs.CloseFrom = pr;
                 return true;
@@ -1013,7 +1013,7 @@ namespace Mercy
             float speed = 0f;
             try { layer = DrakiaXYZ.BigBrain.Brains.BrainManager.GetActiveLayerName(cs.Owner) ?? "?"; } catch { }
             try { mover = cs.Owner?.Mover?.CurrentState.ToString() ?? "none"; } catch { }
-            try { Vector3 v = cs.Bot.Velocity; v.y = 0f; speed = v.magnitude; } catch { }
+            try { Vector3 v = cs.Bot.Velocity; v.y = 0f; speed = UMath.Magnitude(v); } catch { }
             // 0.31.8: the 0.31.7 COMET raid had 3 stalls with the mover in Default at 0 m/s (a plain-SAIN
             // Scav too); each began right after the walk order, with the gun raise started after it.
             // The game's aim only caps speed (MovementContext.SetAimingSlowdown 0.33), so the cause is
@@ -1026,7 +1026,7 @@ namespace Mercy
                 MovementContext mc = p?.MovementContext;
                 detail = $"; mover moving {(m != null && m.IsMoving ? "yes" : "no")}, path {(m != null && m.HasPathAndNoComplete ? "yes" : "no")}, " +
                     $"paused {(m != null && m.Pause ? "yes" : "no")}, {(m != null ? m.DistDestination : -1f):0.0} m left, " +
-                    $"speed asked {(m != null ? m.DestMoveSpeed : -1f):0.00} / body {(p != null ? p.Speed : -1f):0.00} (limit {(mc != null ? mc.StateSpeedLimit : -1f):0.00}), " +
+                    $"speed asked {(m != null ? m.MoveSpeed : -1f):0.00} / body {(p != null ? p.Speed : -1f):0.00} (limit {(mc != null ? mc.StateSpeedLimit : -1f):0.00}), " +
                     $"aiming {(p?.HandsController != null && p.HandsController.IsAiming ? "yes" : "no")}, pose {(p != null ? p.PoseLevel : -1f):0.00}, " +
                     $"near a door {(cs.Owner?.DoorOpener != null && cs.Owner.DoorOpener.NearDoor ? "yes" : "no")}";
             }
@@ -1036,18 +1036,18 @@ namespace Mercy
 
         private static void Approach(CaptorState cs, SurrenderState s, float now, ThreatLevel t, bool sees)
         {
-            float d = Vector3.Distance(cs.Bot.Position, s.Bot.Position);
-            float keep = Mathf.Min(Settings.CaptorGuardDistance.Value, Settings.AiOrderRange.Value - 2f);
+            float d = UMath.Distance(cs.Bot.Position, s.Bot.Position);
+            float keep = UMath.Min(Settings.CaptorGuardDistance.Value, Settings.AiOrderRange.Value - 2f);
             if (cs.Approaching && cs.Close)
             {
                 // Closing in: to a fixed spot (no new spot per frame, no circling).
                 string stop = null;
-                Vector3 to = cs.CloseSpot - cs.Bot.Position; to.y = 0f;
+                Vector3 to = UMath.Sub(cs.CloseSpot, cs.Bot.Position); to.y = 0f;
                 if (t != ThreatLevel.None) stop = "something else needs his attention";
-                else if (to.magnitude <= 0.6f || d <= Settings.CaptorStandoff.Value + 0.3f) stop = $"in position ({d:0.0} m)";
-                else if ((s.Bot.Position - cs.CloseFrom).sqrMagnitude > 1.5f * 1.5f) stop = "the prisoner moved";
+                else if (UMath.Magnitude(to) <= 0.6f || d <= Settings.CaptorStandoff.Value + 0.3f) stop = $"in position ({d:0.0} m)";
+                else if (UMath.SqrMagnitude((UMath.Sub(s.Bot.Position, cs.CloseFrom))) > 1.5f * 1.5f) stop = "the prisoner moved";
                 else if (now - cs.ApproachSince > 12f) stop = "took too long";
-                else if ((cs.Bot.Position - cs.ProgressFrom).sqrMagnitude >= 0.25f) { cs.ProgressFrom = cs.Bot.Position; cs.ProgressSince = now; }
+                else if (UMath.SqrMagnitude((UMath.Sub(cs.Bot.Position, cs.ProgressFrom))) >= 0.25f) { cs.ProgressFrom = cs.Bot.Position; cs.ProgressSince = now; }
                 else if (now - cs.ProgressSince > ApproachStuck) stop = "stuck";
                 if (stop != null)
                 {
@@ -1057,7 +1057,7 @@ namespace Mercy
                     if (done || t != ThreatLevel.None) cs.CloseTries = 2;   // no second go after a threat
                     else cs.Close = cs.CloseTries < 2;
                     cs.NextApproachAt = now + 6f;
-                    cs.NextOrderAt = Mathf.Max(cs.NextOrderAt, now + (done ? Dice.Range(0.4f, 1f) : 1f));
+                    cs.NextOrderAt = UMath.Max(cs.NextOrderAt, now + (done ? Dice.Range(0.4f, 1f) : 1f));
                     if (Settings.LogDecisions.Value) MercyPlugin.Log.LogInfo($"{cs.Name}: stops closing in on {s.Name}: {stop}");
                 }
                 return;
@@ -1066,12 +1066,12 @@ namespace Mercy
             {
                 string stop = null;
                 if (t != ThreatLevel.None) stop = "something else needs his attention";
-                else if (d <= Mathf.Max(cs.ApproachKeep, 1.5f) + 0.5f && sees) stop = $"close enough ({d:0.0} m)";
+                else if (d <= UMath.Max(cs.ApproachKeep, 1.5f) + 0.5f && sees) stop = $"close enough ({d:0.0} m)";
                 else if (d <= keep && sees && cs.ApproachKeep >= keep) stop = $"close enough ({d:0.0} m)";
                 else if (now - cs.ApproachSince > ApproachLimit) stop = "took too long";
-                else if ((cs.Bot.Position - cs.ProgressFrom).sqrMagnitude >= 0.25f) { cs.ProgressFrom = cs.Bot.Position; cs.ProgressSince = now; }
+                else if (UMath.SqrMagnitude((UMath.Sub(cs.Bot.Position, cs.ProgressFrom))) >= 0.25f) { cs.ProgressFrom = cs.Bot.Position; cs.ProgressSince = now; }
                 else if (now - cs.ProgressSince > ApproachStuck) stop = "stuck";
-                if (stop == null && (s.Bot.Position - cs.ApproachTarget).sqrMagnitude > 4f) cs.PathIssued = false;   // he moved: a fresh path
+                if (stop == null && UMath.SqrMagnitude((UMath.Sub(s.Bot.Position, cs.ApproachTarget))) > 4f) cs.PathIssued = false;   // he moved: a fresh path
                 if (stop != null)
                 {
                     cs.Approaching = false;
@@ -1119,10 +1119,10 @@ namespace Mercy
             float acc = 0f;
             for (int i = 1; i < corners.Length; i++)
             {
-                float seg = Vector3.Distance(corners[i - 1], corners[i]);
+                float seg = UMath.Distance(corners[i - 1], corners[i]);
                 if (acc + seg >= want)
                 {
-                    list.Add(Vector3.Lerp(corners[i - 1], corners[i], Mathf.Clamp01((want - acc) / Mathf.Max(seg, 1e-4f))));
+                    list.Add(UMath.Lerp(corners[i - 1], corners[i], UMath.Clamp01((want - acc) / UMath.Max(seg, 1e-4f))));
                     return list.ToArray();
                 }
                 acc += seg;
@@ -1134,7 +1134,7 @@ namespace Mercy
         internal static float PathLength(Vector3[] c)
         {
             float l = 0f;
-            for (int i = 1; i < c.Length; i++) l += Vector3.Distance(c[i - 1], c[i]);
+            for (int i = 1; i < c.Length; i++) l += UMath.Distance(c[i - 1], c[i]);
             return l;
         }
 
@@ -1149,14 +1149,14 @@ namespace Mercy
         // 0.20.0: the same threat sense for any bot about a prisoner (a covering squadmate too).
         internal static ThreatLevel Threat(BotOwner o, Player self, Player prisoner, float now, out string why, out Vector3 at, out bool atKnown)
         {
-            at = Vector3.zero; atKnown = false; why = null;
+            at = UMath.Vector3Zero; atKnown = false; why = null;
             string recentName = null;
-            Vector3 recentAt = Vector3.zero;
+            Vector3 recentAt = UMath.Vector3Zero;
             float recentSeen = -1000f;
             var infos = o.EnemiesController?.EnemyInfos;
             if (infos != null)
             {
-                foreach (KeyValuePair<IPlayer, EnemyInfo> kv in infos)
+                foreach (var kv in infos)
                 {
                     EnemyInfo e = kv.Value;
                     // 0.14.0: the prisoner is often in this map as his BotOwner (bot enemies are
@@ -1248,7 +1248,7 @@ namespace Mercy
             SetMode(cs, CaptorMode.Engage, why);
             cs.GlanceUntil = 0f;
             CaptorVoice.Interrupt(cs.Bot);
-            bool behind = atKnown && Vector3.Angle(cs.Bot.LookDirection, at - cs.Bot.Position) > 120f;
+            bool behind = atKnown && Vector3.Angle(cs.Bot.LookDirection, UMath.Sub(at, cs.Bot.Position)) > 120f;
             CaptorVoice.Say(cs.Bot, why.StartsWith("incoming") || why.StartsWith("rounds") || why.StartsWith("suppressed") ? CaptorLine.UnderFire : CaptorLine.Threat, 0f, behind);
             if (cs.HandOverTried) return;
             cs.HandOverTried = true;
@@ -1307,7 +1307,7 @@ namespace Mercy
             if (g == null) return null;
             for (int i = 0; i < g.MembersCount; i++)
             {
-                BotOwner m = g.Member(i);
+                BotOwner m = g.BotAt(i);
                 if (m == null || m == cs.Owner || m == guard || m.IsDead) continue;
                 if (Impractical(m, s, out _) == null) return m;
             }
@@ -1321,14 +1321,14 @@ namespace Mercy
         {
             if (!Settings.CaptorGlances.Value || now < cs.NextGlanceAt) return;
             bool alert = now - cs.AlertSeenAt < 5f;
-            if (alert) cs.GlancePoint = cs.AlertAt + Vector3.up * 1.4f;
+            if (alert) cs.GlancePoint = UMath.Add(cs.AlertAt, UMath.Mul(UMath.Vector3Up, 1.4f));
             else
             {
-                Vector3 toPrisoner = s.Bot.Position - cs.Bot.Position; toPrisoner.y = 0f;
-                if (toPrisoner.sqrMagnitude < 0.01f) toPrisoner = cs.Bot.Transform.forward;
+                Vector3 toPrisoner = UMath.Sub(s.Bot.Position, cs.Bot.Position); toPrisoner.y = 0f;
+                if (UMath.SqrMagnitude(toPrisoner) < 0.01f) toPrisoner = cs.Bot.Transform.forward;
                 float side = Dice.Value < 0.5f ? -1f : 1f;
-                Vector3 dir = Quaternion.Euler(0f, side * Dice.Range(60f, 150f), 0f) * toPrisoner.normalized;
-                cs.GlancePoint = cs.Bot.Position + dir * 10f + Vector3.up * 1.5f;
+                Vector3 dir = Quaternion.Euler(0f, side * Dice.Range(60f, 150f), 0f) * UMath.Normalized(toPrisoner);
+                cs.GlancePoint = UMath.Add(UMath.Add(cs.Bot.Position, UMath.Mul(dir, 10f)), UMath.Mul(UMath.Vector3Up, 1.5f));
             }
             cs.GlanceUntil = now + Dice.Range(0.8f, 1.8f);
             cs.NextGlanceAt = cs.GlanceUntil + (alert ? Dice.Range(2f, 4f) : Dice.Range(6f, 14f));
@@ -1550,7 +1550,7 @@ namespace Mercy
                 if (cs != null && cs.Approaching) { WalkUp(cs, s); return; }
 
                 if (_moving || !_stopped) { BotOwner.StopMove(); BotOwner.SetTargetMoveSpeed(0f); BotOwner.Sprint(false); _stopped = true; _moving = false; }
-                if (Mathf.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
+                if (UMath.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
                 if (cs != null && Time.time < cs.GlanceUntil) { BotOwner.Steering.LookToPoint(cs.GlancePoint); AimDown(); }
                 else { BotOwner.Steering.LookToPoint(Perception.Chest(s.Bot)); Aim(s, cs); }
             }
@@ -1563,7 +1563,7 @@ namespace Mercy
         // he faces; no sprint, so SAIN's sprint-direction rule doesn't apply).
         private void WalkUp(CaptorState cs, SurrenderState s)
         {
-            if (Mathf.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
+            if (UMath.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
             if (cs.Close && !cs.PathIssued)
             {
                 // Closing in: one path to the fixed spot.
@@ -1574,7 +1574,7 @@ namespace Mercy
                 _moving = true;
                 _stopped = false;
                 BotOwner.Sprint(false);
-                BotOwner.SetTargetMoveSpeed(Mathf.Min(Settings.CaptorApproachSpeed.Value, 0.6f));
+                BotOwner.SetTargetMoveSpeed(UMath.Min(Settings.CaptorApproachSpeed.Value, 0.6f));
                 BotOwner.MovementResume();
                 BotOwner.Mover.GoToByWay(cc, 0.4f);
             }
@@ -1611,7 +1611,7 @@ namespace Mercy
         // his look outward (Overwatch.UpdateScan). Where and when to move: Overwatch.UpdatePosition.
         private void Cover(CoverGuard g, SurrenderState s)
         {
-            if (Mathf.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
+            if (UMath.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
             Vector3 chest = Perception.Chest(s.Bot);
             if (g.Stage == GuardStage.Moving)
             {
@@ -1628,7 +1628,7 @@ namespace Mercy
                     _moving = true;
                     _stopped = false;
                     BotOwner.Sprint(false);
-                    BotOwner.SetTargetMoveSpeed(Vector3.Distance(BotOwner.GetPlayer.Position, g.Spot) > 10f ? 1f : 0.75f);
+                    BotOwner.SetTargetMoveSpeed(UMath.Distance(BotOwner.GetPlayer.Position, g.Spot) > 10f ? 1f : 0.75f);
                     BotOwner.MovementResume();
                     BotOwner.Mover.GoToByWay(corners, 0.5f);
                 }
@@ -1651,7 +1651,7 @@ namespace Mercy
 
         private void Fetch(LootJob j)
         {
-            if (Mathf.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
+            if (UMath.Abs(_pose - 1f) > 0.01f) { _pose = 1f; BotOwner.SetPose(1f); }
             Player me = BotOwner.GetPlayer;
             SurrenderState p = j.Prisoner;
             bool watchable = !j.AfterRelease && p?.Bot != null && Perception.Alive(p.Bot);
@@ -1677,11 +1677,11 @@ namespace Mercy
                         BotOwner.Mover.GoToByWay(way, j.HasStand ? 0.2f : 0.3f);
                     }
                 }
-                float sq = (me.Position - dest).sqrMagnitude;
+                float sq = UMath.SqrMagnitude((UMath.Sub(me.Position, dest)));
                 if (_moving && sq < 2f * 2f) BotOwner.SetTargetMoveSpeed(0.4f);   // eases into the stop
                 // 0.23.0: once close, close (no flipping between looking at the man and at the item
                 // around the 3 m mark while he steps about).
-                if (!j.Close && (me.Position - j.At).sqrMagnitude < 3f * 3f) j.Close = true;
+                if (!j.Close && UMath.SqrMagnitude((UMath.Sub(me.Position, j.At))) < 3f * 3f) j.Close = true;
                 bool close = j.Close;
                 if (j.Distant && !close)
                 {
@@ -1694,7 +1694,7 @@ namespace Mercy
                     else BotOwner.Steering.LookToMovingDirection();
                 }
                 else if (!close && watchable) BotOwner.Steering.LookToPoint(Perception.Chest(p.Bot));
-                else BotOwner.Steering.LookToPoint(j.At + Vector3.up * 0.1f, LookDownSpeed);
+                else BotOwner.Steering.LookToPoint(UMath.Add(j.At, UMath.Mul(UMath.Vector3Up, 0.1f)), LookDownSpeed);
                 return;
             }
             if (_moving || !_stopped) { BotOwner.StopMove(); BotOwner.SetTargetMoveSpeed(0f); BotOwner.Sprint(false); _stopped = true; _moving = false; }
@@ -1704,7 +1704,7 @@ namespace Mercy
                 else
                 {
                     Vector3 f = me.LookDirection; f.y = 0f;
-                    if (f.sqrMagnitude > 1e-4f) BotOwner.Steering.LookToDirection(f.normalized, LookBackSpeed);
+                    if (UMath.SqrMagnitude(f) > 1e-4f) BotOwner.Steering.LookToDirection(UMath.Normalized(f), LookBackSpeed);
                 }
                 return;
             }
@@ -1741,12 +1741,12 @@ namespace Mercy
             float always = Settings.CaptorAimAlways.Value;
             if (_aiming)
             {
-                if (_threat >= always && always < 1f) _aimUntil = Mathf.Max(_aimUntil, now + 1f);   // never down while this dangerous
+                if (_threat >= always && always < 1f) _aimUntil = UMath.Max(_aimUntil, now + 1f);   // never down while this dangerous
                 if (now >= _aimUntil)
                 {
                     AimDown();
                     _threatAtLower = _threat;
-                    _restUntil = now + Mathf.Lerp(6f, 1f, _threat) * Dice.Range(0.8f, 1.2f);
+                    _restUntil = now + UMath.Lerp(6f, 1f, _threat) * Dice.Range(0.8f, 1.2f);
                     return;
                 }
                 sc.SetAim(true);
@@ -1754,7 +1754,7 @@ namespace Mercy
             }
             // At the ready: up again when the rest is over, or at once when he got more dangerous.
             if (now < _restUntil && _threat - _threatAtLower < 0.2f) return;
-            float hold = Mathf.Lerp(Settings.CaptorAimLow.Value, Settings.CaptorAimHigh.Value, _threat) * Dice.Range(0.85f, 1.15f);
+            float hold = UMath.Lerp(Settings.CaptorAimLow.Value, Settings.CaptorAimHigh.Value, _threat) * Dice.Range(0.85f, 1.15f);
             _aimUntil = now + hold;
             _aiming = true;
             sc.SetAim(true);
@@ -1801,7 +1801,7 @@ namespace Mercy
             if (s.Gesture == GestureKind.Defiant) Add(0.15f, "defiant");
             if (cs != null && now - cs.AlertSeenAt < 5f) Add(0.15f, "trouble nearby");
             if (sb != null) why = sb.Length > 0 ? sb.ToString() : "calm";
-            return Mathf.Clamp01(t);
+            return UMath.Clamp01(t);
         }
 
         // As SurrenderLogic.Relink: the mover's last-good-link fields set to where he stands, so

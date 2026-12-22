@@ -48,8 +48,8 @@ namespace Mercy
         }
 
         private static readonly List<Pending> Queue = new List<Pending>(4);
-        private static readonly Dictionary<Player, System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float>> Hooks =
-            new Dictionary<Player, System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float>>();
+        private static readonly Dictionary<Player, HitAction> Hooks =
+            new Dictionary<Player, HitAction>();
         private static readonly List<Player> Want = new List<Player>(8);
         private static readonly List<Player> Drop = new List<Player>(8);
         private static float _nextSync;
@@ -145,13 +145,13 @@ namespace Mercy
         {
             miss = 0f;
             Vector3 chest = Perception.Chest(p);
-            float along = Vector3.Dot(chest - from, dir);
+            float along = UMath.Dot(UMath.Sub(chest, from), dir);
             if (along <= 0f || along > range) return false;
-            Vector3 closest = from + dir * along;
-            float m2 = (chest - closest).sqrMagnitude;
+            Vector3 closest = UMath.Add(from, UMath.Mul(dir, along));
+            float m2 = UMath.SqrMagnitude((UMath.Sub(chest, closest)));
             if (m2 > radius * radius) return false;
             if (Physics.Linecast(from, closest, LayersMaskController.HighPolyWithTerrainMask)) return false;
-            miss = Mathf.Sqrt(m2);
+            miss = UMath.Sqrt(m2);
             return true;
         }
 
@@ -173,8 +173,8 @@ namespace Mercy
             else
             {
                 Vector3 d = info.Direction;
-                known = d.sqrMagnitude > 1e-4f;
-                from = known ? victim.Position - d.normalized * 25f : victim.Position;
+                known = UMath.SqrMagnitude(d) > 1e-4f;
+                from = known ? UMath.Sub(victim.Position, UMath.Mul(UMath.Normalized(d), 25f)) : victim.Position;
             }
             Enqueue(s, victim, onCaptor, shooter, from, known, true, 0f);
         }
@@ -193,7 +193,7 @@ namespace Mercy
                 if (Queue[i].S == s) { if (hit && !Queue[i].Hit) { Pending q = Queue[i]; q.Hit = true; q.At = Time.time; Queue[i] = q; } return; }
             // A hit is felt at once; the crack of a near miss (or the captor's sense of it) after a
             // short reaction of the man it came near.
-            float react = hit ? 0f : onCaptor ? Dice.Range(0.12f, 0.3f) : Mathf.Min(0.35f, 0.5f * s.NoticeDelay());
+            float react = hit ? 0f : onCaptor ? Dice.Range(0.12f, 0.3f) : UMath.Min(0.35f, 0.5f * s.NoticeDelay());
             Queue.Add(new Pending { S = s, Victim = victim, OnCaptor = onCaptor, Shooter = shooter, From = from, FromKnown = known, Hit = hit, Miss = miss, At = Time.time + react });
             s.FireSense = sense;
         }
@@ -211,8 +211,8 @@ namespace Mercy
                 if (onCaptor && (!InCaptivity(s) || CaptorOf(s) != target)) continue;
                 Vector3 side = Quaternion.Euler(0f, Dice.Range(60f, 120f) * (Dice.Value < 0.5f ? -1f : 1f), 0f) * target.LookDirection;
                 side.y = 0f;
-                if (side.sqrMagnitude < 1e-4f) side = Vector3.forward;
-                Vector3 from = target.Position + side.normalized * dist + Vector3.up * 1.5f;
+                if (UMath.SqrMagnitude(side) < 1e-4f) side = UMath.Vector3Forward;
+                Vector3 from = UMath.Add(UMath.Add(target.Position, UMath.Mul(UMath.Normalized(side), dist)), UMath.Mul(UMath.Vector3Up, 1.5f));
                 Enqueue(s, target, onCaptor, null, from, true, hit, hit ? 0f : 0.6f);
                 return $"{(hit ? "a hit" : "a near miss (0.6 m)")} on {(onCaptor ? "the captor of " + s.Name : s.Name)} from {dist:0} m to his side, queued as incoming fire";
             }
@@ -249,8 +249,8 @@ namespace Mercy
 
             string what = e.Hit ? "hit" : e.Miss >= 0f ? $"a round {e.Miss:0.0} m past him" : (s.FireSense ?? "under fire");
             string by = e.Shooter != null
-                ? $"by {Restraint.Name(e.Shooter)} ({Vector3.Distance(e.Shooter.Position, e.Victim.Position):0} m)"
-                : e.FromKnown ? $"from about {Vector3.Distance(e.From, e.Victim.Position):0} m away" : "from somewhere he can't place";
+                ? $"by {Restraint.Name(e.Shooter)} ({UMath.Distance(e.Shooter.Position, e.Victim.Position):0} m)"
+                : e.FromKnown ? $"from about {UMath.Distance(e.From, e.Victim.Position):0} m away" : "from somewhere he can't place";
             string victim = e.OnCaptor ? $"{Restraint.Name(e.Victim)} (the captor)" : $"{s.Name} (the prisoner)";
 
             if (held)
@@ -282,8 +282,8 @@ namespace Mercy
         {
             BotHistory h = SurrenderRegistry.HistoryOf(p);
             float until = now + Settings.FireBreakQuiet.Value;
-            if (prisoner) h.FireBreakUntil = Mathf.Max(h.FireBreakUntil, until);
-            else h.NoCustodyUntil = Mathf.Max(h.NoCustodyUntil, until);
+            if (prisoner) h.FireBreakUntil = UMath.Max(h.FireBreakUntil, until);
+            else h.NoCustodyUntil = UMath.Max(h.NoCustodyUntil, until);
         }
 
         // Every near miss or hit recorded for a man already marked keeps his window open.
@@ -291,8 +291,8 @@ namespace Mercy
         {
             if (h == null) return;
             float until = now + Settings.FireBreakQuiet.Value;
-            if (h.FireBreakUntil > now) h.FireBreakUntil = Mathf.Max(h.FireBreakUntil, until);
-            if (h.NoCustodyUntil > now) h.NoCustodyUntil = Mathf.Max(h.NoCustodyUntil, until);
+            if (h.FireBreakUntil > now) h.FireBreakUntil = UMath.Max(h.FireBreakUntil, until);
+            if (h.NoCustodyUntil > now) h.NoCustodyUntil = UMath.Max(h.NoCustodyUntil, until);
         }
 
         // He gives up to nobody (an ex-prisoner still under the fire that freed him).
@@ -324,7 +324,7 @@ namespace Mercy
             {
                 Player c = Want[i];
                 if (Hooks.ContainsKey(c)) continue;
-                System.Action<EFT.Ballistics.DamageInfo, EBodyPart, float> h = (info, part, absorbed) =>
+                HitAction h = GameHook.Hit((info, part, absorbed) =>
                 {
                     try
                     {
@@ -332,8 +332,8 @@ namespace Mercy
                             if (InCaptivity(s) && CaptorOf(s) == c) OnHit(s, c, true, info);
                     }
                     catch (System.Exception ex) { MercyPlugin.Report("captor hit", ex); }
-                };
-                c.BeingHitAction += h;
+                });
+                c.add_BeingHitAction(h);
                 Hooks[c] = h;
             }
             Want.Clear();
@@ -344,7 +344,7 @@ namespace Mercy
         {
             if (!Hooks.TryGetValue(p, out var h)) return;
             Hooks.Remove(p);
-            try { if ((object)p != null) p.BeingHitAction -= h; } catch { }
+            try { if ((object)p != null) p.remove_BeingHitAction(h); } catch { }
         }
 
         // Nobody held any more: hooks off, nothing queued (one count test when already idle).

@@ -196,7 +196,7 @@ namespace Mercy
             {
                 // 0.19.0: walking off to a distant item is busy all the way (he looks where he goes).
                 if (j.Distant) { what = $"walking off to his {j.C.Name}"; return true; }
-                if ((j.Bot.Position - j.At).sqrMagnitude > 3f * 3f) return false;
+                if (UMath.SqrMagnitude((UMath.Sub(j.Bot.Position, j.At))) > 3f * 3f) return false;
                 what = $"walking over to his {j.C.Name}";
                 return true;
             }
@@ -382,8 +382,8 @@ namespace Mercy
                     else if (n >= Settings.LootMaxItems.Value) { c.Decision = "leave"; c.Why = "has taken enough"; }
                     else
                     {
-                        float worth = c.Gap ? 1.4f : c.Value >= Settings.LootMinValue.Value ? Mathf.Lerp(0.7f, 1.3f, Mathf.Clamp01(c.Value / 100000f)) : 0f;
-                        c.Want = Mathf.Clamp01(Settings.LootChance.Value * greed * worth);
+                        float worth = c.Gap ? 1.4f : c.Value >= Settings.LootMinValue.Value ? UMath.Lerp(0.7f, 1.3f, UMath.Clamp01(c.Value / 100000f)) : 0f;
+                        c.Want = UMath.Clamp01(Settings.LootChance.Value * greed * worth);
                         float roll = Dice.Value;
                         c.Wanted = roll < c.Want;
                         if (ForcedWant.Contains(cs.Bot) && worth > 0f) { c.Wanted = true; c.Want = 1f; }
@@ -435,7 +435,7 @@ namespace Mercy
             LootItem li = LooseOf(c);
             if (li == null) return;
             Vector3 pos = li.transform.position;
-            if (c.StillSince < 0f || (pos - c.Sample).sqrMagnitude > 0.06f * 0.06f) { c.Sample = pos; c.StillSince = now; c.Landed = false; }
+            if (c.StillSince < 0f || UMath.SqrMagnitude((UMath.Sub(pos, c.Sample))) > 0.06f * 0.06f) { c.Sample = pos; c.StillSince = now; c.Landed = false; }
             else if (now - c.StillSince >= 0.6f) c.Landed = true;
             if (captor != null && Notices(captor, s, pos)) { c.Seen = true; c.KnownAt = pos; }
         }
@@ -446,12 +446,12 @@ namespace Mercy
         {
             Vector3 eye = Perception.Eye(captor);
             float range = Settings.LootSightRange.Value;
-            if ((pos - eye).sqrMagnitude > range * range) return false;
-            if (s?.Bot != null && (pos - s.Bot.Position).sqrMagnitude < 2.5f * 2.5f &&
-                Vector3.Angle(captor.LookDirection, Perception.Chest(s.Bot) - eye) < 65f && Perception.LineClear(eye, Perception.Chest(s.Bot)))
+            if (UMath.SqrMagnitude((UMath.Sub(pos, eye))) > range * range) return false;
+            if (s?.Bot != null && UMath.SqrMagnitude((UMath.Sub(pos, s.Bot.Position))) < 2.5f * 2.5f &&
+                Vector3.Angle(captor.LookDirection, UMath.Sub(Perception.Chest(s.Bot), eye)) < 65f && Perception.LineClear(eye, Perception.Chest(s.Bot)))
                 return true;
-            Vector3 at = pos + Vector3.up * 0.15f;
-            return Vector3.Angle(captor.LookDirection, at - eye) < 65f && Perception.LineClear(eye, at);
+            Vector3 at = UMath.Add(pos, UMath.Mul(UMath.Vector3Up, 0.15f));
+            return Vector3.Angle(captor.LookDirection, UMath.Sub(at, eye)) < 65f && Perception.LineClear(eye, at);
         }
 
         // 0.24.0: a dropped knife (or axe, shovel: any KnifeComponent item). The captor used to fetch
@@ -466,11 +466,11 @@ namespace Mercy
         {
             Item own = cs.Bot?.Equipment?.GetSlot(EquipmentSlot.Scabbard)?.ContainedItem;
             float use = own == null ? 1.4f : 0.35f;
-            float worth = Mathf.Lerp(0.6f, 1.5f, Mathf.Clamp01(c.Value / 40000f));
+            float worth = UMath.Lerp(0.6f, 1.5f, UMath.Clamp01(c.Value / 40000f));
             LootItem li = c.Loose;
-            float toMan = li != null && s?.Bot != null ? Vector3.Distance(li.transform.position, s.Bot.Position) : 99f;
+            float toMan = li != null && s?.Bot != null ? UMath.Distance(li.transform.position, s.Bot.Position) : 99f;
             float denial = toMan <= Settings.ScrambleRange.Value ? 1.15f : 1f;
-            c.Want = Mathf.Clamp01(Settings.MeleePickupChance.Value * greed * use * worth * denial);
+            c.Want = UMath.Clamp01(Settings.MeleePickupChance.Value * greed * use * worth * denial);
             float roll = Dice.Value;
             c.Wanted = roll < c.Want;
             bool forced = ForcedWant.Contains(cs.Bot);
@@ -496,7 +496,7 @@ namespace Mercy
             if (c.PathLen > Settings.LootMaxDistance.Value) { Decide(cs, c, "leave", $"a {c.PathLen:0} m walk: too far"); return; }
             // Distant = a walk AWAY from the man: far to walk, and not by his feet (walking to a gun at
             // his feet is walking up to him, eyes on him: the close-range risk rule covers that).
-            c.Distant = c.PathLen > Settings.LootNearDistance.Value && (s?.Bot == null || (c.KnownAt - s.Bot.Position).sqrMagnitude > 3f * 3f);
+            c.Distant = c.PathLen > Settings.LootNearDistance.Value && (s?.Bot == null || UMath.SqrMagnitude((UMath.Sub(c.KnownAt, s.Bot.Position))) > 3f * 3f);
             if (!c.Distant) Reweigh(cs, s, c);
             else WeighDistant(cs, s, c, now);
             if (c.Decision == "later")
@@ -529,7 +529,7 @@ namespace Mercy
             else if (cs.Owner.Memory != null && cs.Owner.Memory.IsUnderFire) wait = "under fire";
 
             float near = Settings.LootNearDistance.Value, far = Settings.LootMaxDistance.Value;
-            float walk = Settings.LootDistanceWeight.Value * Mathf.InverseLerp(near, far, c.PathLen);
+            float walk = Settings.LootDistanceWeight.Value * UMath.InverseLerp(near, far, c.PathLen);
             bool covered = SquadCover(cs, s, out string who);
             float away = 2f * c.PathLen / 1.4f + 2f;   // there and back at a walk, plus the pick-up
             float custody;
@@ -537,7 +537,7 @@ namespace Mercy
             if (covered) { custody = 0.1f; cw.Append($"{who} covers him"); }
             else
             {
-                custody = Mathf.Clamp01(away / 25f);
+                custody = UMath.Clamp01(away / 25f);
                 cw.Append($"{away:0} s with nobody on him");
                 if (cs.SawKept != null) { custody *= 1.8f; cw.Append($", a {Compliance.Name(cs.SawKept)} still on him"); }
                 if (s.Kneel == KneelPhase.Down) { custody *= 0.6f; cw.Append(", kneeling"); }
@@ -547,9 +547,9 @@ namespace Mercy
             float caution = Caution(cs.Bot) * (1f + 0.2f * NaturalSurrender.Experience(cs.Bot, cs.Owner));
             float cost = (walk + custody) * caution;
 
-            float toMan = Vector3.Distance(c.KnownAt, s.Bot.Position);
+            float toMan = UMath.Distance(c.KnownAt, s.Bot.Position);
             float denial = c.Demanded ? (toMan <= Settings.ScrambleRange.Value ? 0.6f : 0.25f) : c.Melee && toMan <= Settings.ScrambleRange.Value ? 0.15f : 0f;
-            float use = c.Gap ? 0.5f : Mathf.Lerp(0f, 0.45f, Mathf.Clamp01(c.Value / 100000f));
+            float use = c.Gap ? 0.5f : UMath.Lerp(0f, 0.45f, UMath.Clamp01(c.Value / 100000f));
             float appetite = c.Demanded ? 1f : Greed(cs.Bot, out _);
             float benefit = (denial + use) * appetite;
             string why = $"{c.PathLen:0} m walk, {toMan:0} m from him: benefit {benefit:0.00} (denial {denial:0.00}, use {use:0.00}, appetite x{appetite:0.00}) " +
@@ -567,7 +567,7 @@ namespace Mercy
             LootItem loose = LooseOf(c);
             if (loose == null) { c.Decision = "leave"; c.Why += "; gone since"; return; }
             float risk = Risk(cs, s, c.Seen ? c.KnownAt : loose.transform.position, out string riskWhy);
-            float accepts = c.Demanded || c.Needed ? Mathf.Max(Settings.LootRisk.Value, Settings.DemandedRisk.Value) : Settings.LootRisk.Value;
+            float accepts = c.Demanded || c.Needed ? UMath.Max(Settings.LootRisk.Value, Settings.DemandedRisk.Value) : Settings.LootRisk.Value;
             if (c.Melee) accepts = Settings.LootRisk.Value * 0.8f;   // 0.24.0: not worth much exposure
             string before = c.Decision;
             c.Decision = risk <= accepts ? "take" : !c.Melee && (Settings.LootAfterRelease.Value || c.Demanded || c.Needed) ? "later" : "leave";
@@ -583,7 +583,7 @@ namespace Mercy
         {
             var sb = new StringBuilder();
             float r = 0.5f;
-            float near = Vector3.Distance(item, s.Bot.Position);
+            float near = UMath.Distance(item, s.Bot.Position);
             if (near < 2.5f) { r *= 1.6f; sb.Append($"by his feet ({near:0.0} m)"); } else sb.Append($"{near:0.0} m from him");
             if (cs.SawKept != null) { r *= 2.2f; sb.Append($", a {Compliance.Name(cs.SawKept)} still on him"); }
             if (s.Kneel == KneelPhase.Down) { r *= 0.55f; sb.Append(", kneeling"); }
@@ -616,7 +616,7 @@ namespace Mercy
             foreach (RestraintEntry e in map.Values)
             {
                 if (e.Observer == cs.Bot || !e.Squad || !e.Holds || !Perception.Alive(e.Observer)) continue;
-                if ((e.Observer.Position - s.Bot.Position).sqrMagnitude > 15f * 15f) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(e.Observer.Position, s.Bot.Position))) > 15f * 15f) continue;
                 if (Fetching(e.Observer)) continue;
                 if (tries++ >= 2) break;
                 if (!Perception.LineClear(Perception.Eye(e.Observer), Perception.Chest(s.Bot))) continue;
@@ -661,7 +661,7 @@ namespace Mercy
             if (s != null && s.Kneel == KneelPhase.Down) { k *= 0.7f; why.Append(", kneeling"); }
             if (s != null && s.TurnedAway) { k *= 0.7f; why.Append(", turned away"); }
             if (j.Stage == LootStage.Settle) { k *= 0.4f; why.Append(", already bending for it"); }
-            float chance = Mathf.Clamp(k, 0.05f, 0.95f), roll = Dice.Value;
+            float chance = UMath.Clamp(k, 0.05f, 0.95f), roll = Dice.Value;
             bool pause = roll < chance;
             if (Settings.LogLoot.Value || Settings.LogSquadCover.Value)
                 MercyPlugin.Log.LogInfo($"{j.Name}: loses his cover while going for the {j.C.Name} ({why}): pause? chance {chance:0.00}, roll {roll:0.00} -> {(pause ? "stops" : "carries on, accepts the risk")}");
@@ -712,7 +712,7 @@ namespace Mercy
             foreach (Item x in it.GetAllItems())
             {
                 HandbookNode node = hb.StructuredItems[x.TemplateId.ToString()];
-                if (node?.Data != null) total += node.Data.Price * Mathf.Max(1, x.StackObjectsCount);
+                if (node?.Data != null) total += node.Data.Price * UMath.Max(1, x.StackObjectsCount);
             }
             return (float)total;
         }
@@ -726,7 +726,7 @@ namespace Mercy
             if (g != null)
                 for (int i = 0; i < g.MembersCount; i++)
                 {
-                    BotOwner m = g.Member(i);
+                    BotOwner m = g.BotAt(i);
                     if (m == null || m == cs.Owner || m.IsDead) continue;
                     if (m.ItemTaker != null && m.ItemTaker._itemToTake == loose) { by = $"{Restraint.Name(m.GetPlayer)} (the game's own item taker)"; return true; }
                 }
@@ -768,7 +768,7 @@ namespace Mercy
             var job = new LootJob
             {
                 Bot = o.GetPlayer, Owner = o, Name = Restraint.Name(o.GetPlayer), C = c, Loose = loose, At = at, Distant = c.Distant,
-                Prisoner = s, PrisonerFrom = s.Bot != null ? s.Bot.Position : Vector3.zero, AfterRelease = afterRelease,
+                Prisoner = s, PrisonerFrom = s.Bot != null ? s.Bot.Position : UMath.Vector3Zero, AfterRelease = afterRelease,
                 Stage = LootStage.Walk, Since = now, StageSince = now, ProgressFrom = o.GetPlayer.Position, ProgressSince = now
             };
             if (!afterRelease && Captors.TryGet(job.Bot, out CaptorState jcs)) job.CoverRelied = Overwatch.Covered(jcs);
@@ -776,7 +776,7 @@ namespace Mercy
             {
                 job.HasStand = true;
                 job.Stand = stand;
-                job.StandFor = s?.Bot != null ? s.Bot.Position : Vector3.zero;
+                job.StandFor = s?.Bot != null ? s.Bot.Position : UMath.Vector3Zero;
                 if (Settings.LogEncounter.Value || Settings.LogLoot.Value)
                     MercyPlugin.Log.LogInfo($"{job.Name}: stands to pick up the {c.Name} {Perception.Flat(stand, at):0.00} m from it" +
                         $"{(s?.Bot != null && !s.Dead ? $", {Perception.Flat(stand, s.Bot.Position):0.00} m from {s.Name}" : "")} ({Perception.Flat(job.Bot.Position, stand):0.0} m walk)");
@@ -787,7 +787,7 @@ namespace Mercy
             c.Tries++;
             LootingBotsAdapter.Hold(o, Settings.LootTimeLimit.Value + 5f);
             if (Settings.LogLoot.Value)
-                MercyPlugin.Log.LogInfo($"{job.Name}: goes to take {s.Name}'s {c.Name}{(c.Demanded ? " (the weapon he made him drop)" : "")}{(c.Distant ? $" (distant: {c.PathLen:0} m walk)" : "")} ({Vector3.Distance(job.Bot.Position, job.At):0.0} m{(afterRelease ? (s.Dead ? ", after the kill" : ", after letting him go") : $", {Vector3.Distance(job.At, job.PrisonerFrom):0.0} m from him")}{(c.Tries > 1 ? $", try {c.Tries}" : "")})");
+                MercyPlugin.Log.LogInfo($"{job.Name}: goes to take {s.Name}'s {c.Name}{(c.Demanded ? " (the weapon he made him drop)" : "")}{(c.Distant ? $" (distant: {c.PathLen:0} m walk)" : "")} ({UMath.Distance(job.Bot.Position, job.At):0.0} m{(afterRelease ? (s.Dead ? ", after the kill" : ", after letting him go") : $", {UMath.Distance(job.At, job.PrisonerFrom):0.0} m from him")}{(c.Tries > 1 ? $", try {c.Tries}" : "")})");
             return true;
         }
 
@@ -821,24 +821,24 @@ namespace Mercy
         {
             stand = item;
             why = "no candidate";
-            Vector3 toMe = me.Position - item; toMe.y = 0f;
-            if (toMe.sqrMagnitude < 0.01f) { toMe = man != null ? item - man.Position : me.Transform.forward; toMe.y = 0f; }
-            if (toMe.sqrMagnitude < 1e-4f) toMe = Vector3.forward;
+            Vector3 toMe = UMath.Sub(me.Position, item); toMe.y = 0f;
+            if (UMath.SqrMagnitude(toMe) < 0.01f) { toMe = man != null ? UMath.Sub(item, man.Position) : me.Transform.forward; toMe.y = 0f; }
+            if (UMath.SqrMagnitude(toMe) < 1e-4f) toMe = UMath.Vector3Forward;
             toMe.Normalize();
             int mask = LayersMaskController.PlayerStaticCollisionsMask;
             int solves = 0;
             for (int ai = 0; ai < StandAngles.Length; ai++)
                 for (int ri = 0; ri < StandRadii.Length; ri++)
                 {
-                    Vector3 c = item + Quaternion.AngleAxis(StandAngles[ai], Vector3.up) * toMe * StandRadii[ri];
+                    Vector3 c = UMath.Add(item, UMath.Mul(Quaternion.AngleAxis(StandAngles[ai], UMath.Vector3Up) * toMe, StandRadii[ri]));
                     if (!UnityEngine.AI.NavMesh.SamplePosition(c, out UnityEngine.AI.NavMeshHit hit, 0.35f, UnityEngine.AI.NavMesh.AllAreas)) { why = "off the NavMesh"; continue; }
                     Vector3 p = hit.position;
-                    if (Mathf.Abs(p.y - item.y) > 0.5f) { why = "another level"; continue; }
+                    if (UMath.Abs(p.y - item.y) > 0.5f) { why = "another level"; continue; }
                     float r = Perception.Flat(p, item);
                     if (r < StandMin || r > StandMax) { why = "out of reach"; continue; }
                     if (man != null && Perception.Flat(p, man.Position) < StandClear) { why = "too close to the prisoner's body"; continue; }
-                    if (Physics.CheckCapsule(p + Vector3.up * 0.45f, p + Vector3.up * 1.55f, 0.3f, mask, QueryTriggerInteraction.Ignore)) { why = "no room to stand (a wall or a prop)"; continue; }
-                    if (!Perception.LineClear(p + Vector3.up * 1.5f, item + Vector3.up * 0.12f)) { why = "can't see it from there"; continue; }
+                    if (Physics.CheckCapsule(UMath.Add(p, UMath.Mul(UMath.Vector3Up, 0.45f)), UMath.Add(p, UMath.Mul(UMath.Vector3Up, 1.55f)), 0.3f, mask, QueryTriggerInteraction.Ignore)) { why = "no room to stand (a wall or a prop)"; continue; }
+                    if (!Perception.LineClear(UMath.Add(p, UMath.Mul(UMath.Vector3Up, 1.5f)), UMath.Add(item, UMath.Mul(UMath.Vector3Up, 0.12f)))) { why = "can't see it from there"; continue; }
                     if (solves >= 3) { why = $"no reachable spot among the nearest ({why})"; return false; }
                     solves++;
                     if (!Perception.PathTo(me.Position, p, out Vector3[] corners, out string pw)) { why = pw; continue; }
@@ -896,18 +896,18 @@ namespace Mercy
         private static bool StepBackSpot(SurrenderState s, Vector3 item, Player captor, out Vector3 to)
         {
             to = s.Bot.Position;
-            Vector3 away = s.Bot.Position - item; away.y = 0f;
-            if (away.sqrMagnitude < 0.01f) { away = s.Bot.Position - captor.Position; away.y = 0f; }
-            if (away.sqrMagnitude < 1e-4f) return false;
+            Vector3 away = UMath.Sub(s.Bot.Position, item); away.y = 0f;
+            if (UMath.SqrMagnitude(away) < 0.01f) { away = UMath.Sub(s.Bot.Position, captor.Position); away.y = 0f; }
+            if (UMath.SqrMagnitude(away) < 1e-4f) return false;
             away.Normalize();
             int mask = LayersMaskController.PlayerStaticCollisionsMask;
             foreach (float a in StepTurns)
             {
-                Vector3 c = s.Bot.Position + Quaternion.AngleAxis(a, Vector3.up) * away * 1.3f;
+                Vector3 c = UMath.Add(s.Bot.Position, UMath.Mul(Quaternion.AngleAxis(a, UMath.Vector3Up) * away, 1.3f));
                 if (!UnityEngine.AI.NavMesh.SamplePosition(c, out UnityEngine.AI.NavMeshHit hit, 0.4f, UnityEngine.AI.NavMesh.AllAreas)) continue;
                 Vector3 p = hit.position;
-                if (Mathf.Abs(p.y - s.Bot.Position.y) > 0.4f || Perception.Flat(p, item) < StandClear + 0.3f) continue;
-                if (Physics.CheckCapsule(p + Vector3.up * 0.45f, p + Vector3.up * 1.55f, 0.3f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (UMath.Abs(p.y - s.Bot.Position.y) > 0.4f || Perception.Flat(p, item) < StandClear + 0.3f) continue;
+                if (Physics.CheckCapsule(UMath.Add(p, UMath.Mul(UMath.Vector3Up, 0.45f)), UMath.Add(p, UMath.Mul(UMath.Vector3Up, 1.55f)), 0.3f, mask, QueryTriggerInteraction.Ignore)) continue;
                 if (!Perception.PathTo(s.Bot.Position, p, out Vector3[] corners, out _) || Captors.PathLength(corners) > 3f) continue;
                 to = p;
                 return true;
@@ -932,7 +932,7 @@ namespace Mercy
             else if (!j.AfterRelease && (j.Prisoner == null || j.Prisoner.Dead || j.Prisoner.Phase != Phase.HandsUp)) stop = "the prisoner stopped complying";
             // 0.19.0: only when he sees it (a man walking off while the captor looks the other way
             // is the prisoner's opening; Captors.Check notices resistance by sight in its own time).
-            else if (!j.AfterRelease && j.Prisoner.Bot != null && (j.Prisoner.Bot.Position - j.PrisonerFrom).sqrMagnitude > 1.5f * 1.5f &&
+            else if (!j.AfterRelease && j.Prisoner.Bot != null && UMath.SqrMagnitude((UMath.Sub(j.Prisoner.Bot.Position, j.PrisonerFrom))) > 1.5f * 1.5f &&
                      Perception.Covering(j.Bot, j.Prisoner.Bot, 70f)) stop = "the prisoner moved";
             // Taken by anyone: its LootItem is destroyed (or recycled for another item).
             else if (!j.Asked && (j.Loose == null || !j.Loose.isActiveAndEnabled || j.Loose.Item != j.C.Item)) stop = $"someone else took it{WhoHas(j.C.Item)}";
@@ -940,10 +940,10 @@ namespace Mercy
             else if (!j.AfterRelease && j.CoverRelied && !j.CoverJudged && (j.Stage == LootStage.Walk || j.Stage == LootStage.Settle) &&
                      CoverLossJudgement(j) is string lost) stop = lost;
             // A distant walk gets its walking time on top (1 s per metre of path).
-            else if (now - j.Since > Settings.LootTimeLimit.Value + (j.Distant ? Mathf.Max(0f, j.C.PathLen) : 0f)) stop = "took too long";
+            else if (now - j.Since > Settings.LootTimeLimit.Value + (j.Distant ? UMath.Max(0f, j.C.PathLen) : 0f)) stop = "took too long";
             else if (j.Stage == LootStage.Walk)
             {
-                if ((j.Bot.Position - j.ProgressFrom).sqrMagnitude >= 0.25f) { j.ProgressFrom = j.Bot.Position; j.ProgressSince = now; }
+                if (UMath.SqrMagnitude((UMath.Sub(j.Bot.Position, j.ProgressFrom))) >= 0.25f) { j.ProgressFrom = j.Bot.Position; j.ProgressSince = now; }
                 else if (now - j.ProgressSince > 2.5f) stop = "stuck on the way";
                 // 0.19.0: re-acquired by sight on the way (it was kicked, or he only had a glimpse):
                 // the new spot replaces the old, a few times at most.
@@ -952,7 +952,7 @@ namespace Mercy
                 {
                     j.NextSeek = now + 0.5f;
                     Vector3 real = li.transform.position;
-                    if ((real - j.At).sqrMagnitude > 1f && Notices(j.Bot, j.Prisoner, real))
+                    if (UMath.SqrMagnitude((UMath.Sub(real, j.At))) > 1f && Notices(j.Bot, j.Prisoner, real))
                     {
                         if (++j.Repaths > 3) stop = "it keeps moving";
                         else
@@ -974,18 +974,18 @@ namespace Mercy
                         else if (!Restand(j, now, "the prisoner moved into his spot")) stop = "no clean spot by it any more";
                     }
                 }
-                Vector3 d = j.At - j.Bot.Position; d.y = 0f;
-                float dist = d.magnitude;
+                Vector3 d = UMath.Sub(j.At, j.Bot.Position); d.y = 0f;
+                float dist = UMath.Magnitude(d);
                 // 0.19.0: he walks to ~0.7 m (in reach for a look over 60 deg down: the game's crouch
                 // to the floor); a path that ends short of that settles once he has come to a stop.
                 // 0.23.0: with a stand spot, arriving is reaching that spot (and the item is in reach from it).
-                bool slow = j.Bot.Velocity.sqrMagnitude < 0.2f * 0.2f && now - j.StageSince > 0.8f;
+                bool slow = UMath.SqrMagnitude(j.Bot.Velocity) < 0.2f * 0.2f && now - j.StageSince > 0.8f;
                 bool there = j.HasStand
                     ? Perception.Flat(j.Bot.Position, j.Stand) <= 0.25f || (Perception.Flat(j.Bot.Position, j.Stand) <= 0.6f && dist <= StandMax + 0.2f && slow)
                     : dist <= 0.95f || (dist <= 1.45f && slow && now - j.StageSince > 1f);
                 if (stop == null && there)
                 {
-                    if (li == null || (li.transform.position - j.At).sqrMagnitude > 1.6f * 1.6f) stop = "it isn't where he saw it";
+                    if (li == null || UMath.SqrMagnitude((UMath.Sub(li.transform.position, j.At))) > 1.6f * 1.6f) stop = "it isn't where he saw it";
                     else { j.Stage = LootStage.Settle; j.StageSince = now; }
                 }
             }
@@ -1039,7 +1039,7 @@ namespace Mercy
             Player p = j.Bot;
             InventoryController ic = p.InventoryController;
             if (AddressFor(p, j.C.Item, out string fit, out _) == null) { End(j, $"no room any more ({fit})", failed: true); return; }
-            var op = ItemManipulator.QuickFindAppropriatePlace(j.C.Item, ic, new CompoundItem[] { ic.Inventory.Equipment }, ItemManipulator.EMoveItemOrder.PickUp, simulate: true);
+            var op = ItemManipulator.QuickFindAppropriatePlace(j.C.Item, ic, Il2CppHelpers.EquipmentTargets(ic), ItemManipulator.EMoveItemOrder.PickUp, simulate: true);
             if (op.Failed) { End(j, $"the game found no place for it ({op.Error})", failed: true); return; }
             IOperationResult move = op.Value;
             IPlayer lastOwner = j.Loose != null ? j.Loose.LastOwner : null;
@@ -1060,8 +1060,8 @@ namespace Mercy
         // Where his eyes go for the pick-up: from his eyes to the item (not from his feet).
         internal static Vector3 PickupLook(Player bot, Vector3 item)
         {
-            Vector3 v = item + Vector3.up * 0.05f - Perception.Eye(bot);
-            return v.sqrMagnitude > 1e-4f ? v.normalized : bot.LookDirection;
+            Vector3 v = UMath.Sub(UMath.Add(item, UMath.Mul(UMath.Vector3Up, 0.05f)), Perception.Eye(bot));
+            return UMath.SqrMagnitude(v) > 1e-4f ? UMath.Normalized(v) : bot.LookDirection;
         }
 
         internal const float RecoverSeconds = 0.6f;
@@ -1081,7 +1081,7 @@ namespace Mercy
             Player p = j.Bot;
             InventoryController ic = p.InventoryController;
             LeavePickupState(p);
-            var op = ItemManipulator.QuickFindAppropriatePlace(j.C.Item, ic, new CompoundItem[] { ic.Inventory.Equipment }, ItemManipulator.EMoveItemOrder.PickUp, simulate: true);
+            var op = ItemManipulator.QuickFindAppropriatePlace(j.C.Item, ic, Il2CppHelpers.EquipmentTargets(ic), ItemManipulator.EMoveItemOrder.PickUp, simulate: true);
             if (op.Failed) { End(j, $"no place for it ({op.Error})", failed: true); return; }
             if (Settings.LogLoot.Value) MercyPlugin.Log.LogInfo($"{j.Name}: no pick-up animation (state {p.CurrentManagedState?.GetType().Name}); takes the {j.C.Name} directly");
             Run(j, op.Value, j.Loose != null ? j.Loose.LastOwner : null);
@@ -1094,7 +1094,7 @@ namespace Mercy
             j.Answered = true;
             // 0.19.0: as the player's own pick-up (InteractionContextHelper): the move was planned
             // 0.6 s ago; if the item has left that place since (someone took it), it is refused.
-            if (move is IItemOperationResult planned && planned.From != null && !planned.From.Equals(j.C.Item.CurrentAddress))
+            if (move?.TryCast<IItemOperationResult>() is IItemOperationResult planned && planned.From != null && !planned.From.Equals(j.C.Item.CurrentAddress))
             {
                 LeavePickupState(p);
                 End(j, "someone else took it during the pick-up", failed: true);
@@ -1221,7 +1221,7 @@ namespace Mercy
                 if (stop == null)
                 {
                     Player ex = d.Ex?.Bot;
-                    bool away = ex == null || d.Ex.Dead || !Perception.Alive(ex) || Vector3.Distance(ex.Position, p.Position) > 15f ||
+                    bool away = ex == null || d.Ex.Dead || !Perception.Alive(ex) || UMath.Distance(ex.Position, p.Position) > 15f ||
                                 !Perception.LineClear(Perception.Eye(p), Perception.Eye(ex));
                     if (!away) continue;   // waits for the man to be well away
                     LootCandidate next = Pick(d.Items, "later");
@@ -1229,7 +1229,7 @@ namespace Mercy
                     LootItem li = LooseOf(next);
                     if (li != null && !next.Seen) Track(p, null, next, now);   // what he can see of it from here
                     float far = Settings.LootMaxDistance.Value;
-                    if (li == null || !next.Seen || (next.KnownAt - p.Position).sqrMagnitude > far * far)
+                    if (li == null || !next.Seen || UMath.SqrMagnitude((UMath.Sub(next.KnownAt, p.Position))) > far * far)
                     {
                         next.Decision = "leave";
                         next.Why += li == null ? "; gone before he could fetch it" : !next.Seen ? "; he doesn't know where it is" : $"; he has moved on (over {far:0} m from it)";

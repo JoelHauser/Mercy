@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
+using SPTushonka.Reflection.Il2Cpp;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -52,9 +53,9 @@ namespace Mercy
         // crosshair meets the world (up to 250 m). forward: the scenario frame (player -> anchor).
         internal static bool Anchor(Player me, bool atCrosshair, float distance, out Vector3 anchor, out Vector3 forward, out string why)
         {
-            anchor = Vector3.zero; why = null;
+            anchor = UMath.Vector3Zero; why = null;
             forward = me.LookDirection; forward.y = 0f;
-            if (forward.sqrMagnitude < 0.01f) forward = me.Transform.forward;
+            if (UMath.SqrMagnitude(forward) < 0.01f) forward = me.Transform.forward;
             forward.Normalize();
             Vector3 target;
             if (atCrosshair)
@@ -62,21 +63,21 @@ namespace Mercy
                 Vector3 eye = Perception.Eye(me);
                 if (!Physics.Raycast(eye, me.LookDirection, out RaycastHit hit, 250f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
                 { why = "nothing under your crosshair within 250 m"; return false; }
-                target = hit.point - me.LookDirection.normalized * 0.6f;
+                target = UMath.Sub(hit.point, UMath.Mul(UMath.Normalized(me.LookDirection), 0.6f));
             }
-            else target = me.Position + forward * distance;
+            else target = UMath.Add(me.Position, UMath.Mul(forward, distance));
             if (!NavMesh.SamplePosition(target, out NavMeshHit nh, 4f, NavMesh.AllAreas))
-            { why = $"no walkable ground within 4 m of the chosen point ({Vector3.Distance(me.Position, target):0} m from you)"; return false; }
+            { why = $"no walkable ground within 4 m of the chosen point ({UMath.Distance(me.Position, target):0} m from you)"; return false; }
             anchor = nh.position;
-            Vector3 f = anchor - me.Position; f.y = 0f;
-            if (f.sqrMagnitude > 1f) forward = f.normalized;
+            Vector3 f = UMath.Sub(anchor, me.Position); f.y = 0f;
+            if (UMath.SqrMagnitude(f) > 1f) forward = UMath.Normalized(f);
             return true;
         }
 
         internal static Vector3 World(Scenario sc, Vector3 offset)
         {
-            Vector3 right = Vector3.Cross(Vector3.up, sc.Forward).normalized;
-            return sc.Anchor + right * offset.x + sc.Forward * offset.z;
+            Vector3 right = UMath.Normalized(UMath.Cross(UMath.Vector3Up, sc.Forward));
+            return UMath.Add(UMath.Add(sc.Anchor, UMath.Mul(right, offset.x)), UMath.Mul(sc.Forward, offset.z));
         }
 
         // A valid spot near `desired`: on the NavMesh (within 1.5 m) at the same level (1.6 m),
@@ -85,7 +86,7 @@ namespace Mercy
         // anchor (no other floor, no closed-off room). Rings out to 6 m before giving up.
         internal static bool FindSpot(Vector3 desired, Vector3 anchor, List<Vector3> taken, out Vector3 spot, out string why)
         {
-            spot = Vector3.zero;
+            spot = UMath.Vector3Zero;
             string last = "no walkable ground";
             float[] radii = { 0f, 1f, 2f, 3f, 4.5f, 6f };
             for (int r = 0; r < radii.Length; r++)
@@ -94,7 +95,7 @@ namespace Mercy
                 for (int k = 0; k < steps; k++)
                 {
                     float a = k * Mathf.PI * 2f / steps;
-                    Vector3 c = desired + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radii[r];
+                    Vector3 c = UMath.Add(desired, UMath.Mul(new Vector3(UMath.Cos(a), 0f, UMath.Sin(a)), radii[r]));
                     string no = Check(c, anchor, taken, out Vector3 p);
                     if (no == null) { spot = p; why = null; return true; }
                     last = no;
@@ -106,34 +107,34 @@ namespace Mercy
 
         private static string Check(Vector3 c, Vector3 anchor, List<Vector3> taken, out Vector3 p)
         {
-            p = Vector3.zero;
+            p = UMath.Vector3Zero;
             // The level: drop onto whatever is below the intended point (from 2 m above).
-            if (Physics.Raycast(c + Vector3.up * 2f, Vector3.down, out RaycastHit g, 6f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
+            if (Physics.Raycast(UMath.Add(c, UMath.Mul(UMath.Vector3Up, 2f)), UMath.Vector3Down, out RaycastHit g, 6f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
                 c.y = g.point.y;
             if (!NavMesh.SamplePosition(c, out NavMeshHit nh, 1.5f, NavMesh.AllAreas)) return "no walkable ground";
             p = nh.position;
-            if (Mathf.Abs(p.y - c.y) > 1.6f) return "walkable ground only on another level";
-            if (!Physics.Raycast(p + Vector3.up * 0.8f, Vector3.down, out RaycastHit under, 1.6f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
+            if (UMath.Abs(p.y - c.y) > 1.6f) return "walkable ground only on another level";
+            if (!Physics.Raycast(UMath.Add(p, UMath.Mul(UMath.Vector3Up, 0.8f)), UMath.Vector3Down, out RaycastHit under, 1.6f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
                 return "no solid ground under the NavMesh";
-            if (Mathf.Abs(under.point.y - p.y) > 0.5f) return "NavMesh and ground disagree";
-            if (Physics.CheckCapsule(p + Vector3.up * 0.55f, p + Vector3.up * 1.65f, 0.35f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
+            if (UMath.Abs(under.point.y - p.y) > 0.5f) return "NavMesh and ground disagree";
+            if (Physics.CheckCapsule(UMath.Add(p, UMath.Mul(UMath.Vector3Up, 0.55f)), UMath.Add(p, UMath.Mul(UMath.Vector3Up, 1.65f)), 0.35f, LayersMaskController.HighPolyWithTerrainMask, QueryTriggerInteraction.Ignore))
                 return "a wall or ceiling in the way";
             for (int i = 0; i < taken.Count; i++)
                 if (Flat(taken[i], p) < 1.6f) return "too close to another participant";
-            List<Player> all = Singleton<GameWorld>.Instance?.AllAlivePlayersList;
+            var all = Singleton<GameWorld>.Instance?.AllAlivePlayersList;
             if (all != null)
                 for (int i = 0; i < all.Count; i++)
-                    if (all[i] != null && Flat(all[i].Position, p) < 1.6f && Mathf.Abs(all[i].Position.y - p.y) < 2f) return "someone already stands there";
+                    if (all[i] != null && Flat(all[i].Position, p) < 1.6f && UMath.Abs(all[i].Position.y - p.y) < 2f) return "someone already stands there";
             if (!NavMesh.CalculatePath(anchor, p, NavMesh.AllAreas, Path) || Path.status != NavMeshPathStatus.PathComplete)
                 return "not reachable from the scenario centre";
             float len = 0f;
             Vector3[] corners = Path.corners;
-            for (int i = 1; i < corners.Length; i++) len += Vector3.Distance(corners[i - 1], corners[i]);
-            if (len > 3f * Vector3.Distance(anchor, p) + 15f) return $"only reachable by a long way round ({len:0} m)";
+            for (int i = 1; i < corners.Length; i++) len += UMath.Distance(corners[i - 1], corners[i]);
+            if (len > 3f * UMath.Distance(anchor, p) + 15f) return $"only reachable by a long way round ({len:0} m)";
             return null;
         }
 
-        private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return Vector3.Distance(a, b); }
+        private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return UMath.Distance(a, b); }
 
         // ---- spawning ---------------------------------------------------------------------------
 
@@ -164,7 +165,7 @@ namespace Mercy
             p.SpawnedAt = -1f;
             p.RequestedAt = Time.time;
             p.Raid = Scenarios.RaidSerial;
-            sc.Note(TL.Real, $"{p.Tag}: profile requested ({p.Role}, {p.Side}, squad {p.Squad}) for {p.Spot} ({Vector3.Distance(sc.Anchor, p.Spot):0} m from the centre)");
+            sc.Note(TL.Real, $"{p.Tag}: profile requested ({p.Role}, {p.Side}, squad {p.Squad}) for {p.Spot} ({UMath.Distance(sc.Anchor, p.Spot):0} m from the centre)");
             ProfileAsync(sc, p);
         }
 
@@ -305,16 +306,16 @@ namespace Mercy
                 // then given back below, or the raid's bot cap (AllBotsWithLoaded) stays lowered.
                 sp._inSpawnProcess++;
                 counted = true;
-                Func<BotOwner, BotZone, BotsGroup> groupAction = (bot, z) =>
+                Func<BotOwner, BotZone, BotSpawnBossAndGroupParams, BotsGroup> groupAction = (bot, z, _) =>
                 {
                     p.Created = bot;
                     p.CreatedAt = Time.time;
                     ScenarioStaging.Add(sc, p, bot);   // held from before his first brain update
                     return GroupFor(sc, p, sp, bot, z);
                 };
-                await sp._botCreator.ActivateBot(data, zone, false, groupAction,
-                    bot => { answered = true; sp.ActivateBotCallback(bot, data, b => Spawned(sc, p, b), false, new System.Diagnostics.Stopwatch()); },
-                    sp.GetCancelToken());
+                await sp._botCreator.ActivateBot(data, zone, new BotSpawnBossAndGroupParams(false, false), groupAction,
+                    (Action<BotOwner>)(bot => { answered = true; sp.ActivateBotCallback(bot, data, (Action<BotOwner>)(b => Spawned(sc, p, b)), false, new Il2CppSystem.Diagnostics.Stopwatch()); }),
+                    sp.GetCancelToken()).AsManaged();
                 if (!answered)
                 {
                     sp._inSpawnProcess--;
@@ -378,14 +379,10 @@ namespace Mercy
 
         private static BotsGroup GroupFor(Scenario sc, Participant p, BotSpawner sp, BotOwner bot, BotZone zone)
         {
-            if (sc.Groups.TryGetValue(p.Squad, out BotsGroup g) && g != null)
-            {
-                sp.SetBotAsEnemy(bot);
-                return g;
-            }
-            var enemies = new List<BotOwner>(sp.GetBotEnemiesList(bot));
-            sp.SetBotAsEnemy(bot);
-            g = new BotsGroup(zone, sp.BotGame, bot, enemies, sp._deadBodiesController, sp._allPlayers, forBoss: false);
+            if (sc.Groups.TryGetValue(p.Squad, out BotsGroup g) && g != null) return g;
+            // 1.3.5: no enemy lists to hand over. Each group works out who is hostile itself
+            // (BotGroupHostility, the rule service), the new one included.
+            g = new BotsGroup(zone, sp.BotGame, bot, sp._deadBodiesController, false);
             sp.Groups.AddNoKey(g, zone);
             sc.Groups[p.Squad] = g;
             return g;
@@ -393,14 +390,14 @@ namespace Mercy
 
         private static int NearestCorePoint(BotsController bc, Vector3 at)
         {
-            List<AICorePoint> pts = bc?.CoversData?.AICorePointsHolder?.CorePoints;
+            var pts = bc?.CoversData?.AICorePointsHolder?.CorePoints;
             if (pts == null) return -1;
             int best = -1;
             float bestSq = float.MaxValue;
             for (int i = 0; i < pts.Count; i++)
             {
                 if (pts[i] == null) continue;
-                float sq = (pts[i].Position - at).sqrMagnitude;
+                float sq = UMath.SqrMagnitude((UMath.Sub(pts[i].Position, at)));
                 if (sq < bestSq) { bestSq = sq; best = pts[i].Id; }
             }
             return best;
@@ -434,7 +431,7 @@ namespace Mercy
                 EPlayerSide got = p.Player.Profile?.Info?.Side ?? EPlayerSide.Savage;
                 string sideNote = got != p.Side ? $" (side {got}, expected {p.Side})" : "";
                 sc.Note(TL.Real, $"{p.Tag} spawned after {Time.time - p.RequestedAt:0.0} s: {p.Player.Profile?.Nickname} ({p.ProfileId()}, {p.Role}, {got}){sideNote}, group {bot.BotsGroup?.Id}, " +
-                    $"{Vector3.Distance(p.Spot, p.Player.Position):0.0} m from the validated spot, {Vector3.Distance(sc.Anchor, p.Player.Position):0} m from the centre, state {bot.BotState}" +
+                    $"{UMath.Distance(p.Spot, p.Player.Position):0.0} m from the validated spot, {UMath.Distance(sc.Anchor, p.Player.Position):0} m from the centre, state {bot.BotState}" +
                     $"{(ScenarioStaging.Holds(bot) ? ", held until everyone is ready" : "")}");
             }
             catch (Exception e)

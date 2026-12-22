@@ -24,7 +24,7 @@ namespace Mercy
             if (debug) return true;
             float range = far ? MoveThereGiveRange : human ? Settings.InteractionRange.Value + 0.5f : Settings.AiOrderRange.Value;
             Vector3 from = Perception.Eye(by), to = Perception.Chest(s.Bot);
-            if (Vector3.Distance(from, to) > range) { why = "out of range"; return false; }
+            if (UMath.Distance(from, to) > range) { why = "out of range"; return false; }
             if (!far && !Perception.LineClear(from, to)) { why = "no clear line"; return false; }
             if (!human && s.Custody?.Bot != by) { why = "not his prisoner"; return false; }
             return true;
@@ -68,7 +68,7 @@ namespace Mercy
             }
             if (order != OrderKind.Leave)
             {
-                s.ComplyUntil = Mathf.Max(s.ComplyUntil, Time.time + Settings.OrderCompliance.Value * Dice.Range(0.7f, 1.3f));
+                s.ComplyUntil = UMath.Max(s.ComplyUntil, Time.time + Settings.OrderCompliance.Value * Dice.Range(0.7f, 1.3f));
                 s.DecideAt = -1f;
                 s.OpenSince = -1f;
                 s.LastCovered = true;
@@ -219,7 +219,7 @@ namespace Mercy
         // captor's custody has its own rules (Abandonment).
         internal static void StartStay(SurrenderState s)
         {
-            float secs = Settings.StayWait.Value * Mathf.Lerp(1.25f, 0.6f, Mathf.Clamp01(s.Nerve)) * (Medic.Trusts(s) ? 1.5f : 1f);
+            float secs = Settings.StayWait.Value * UMath.Lerp(1.25f, 0.6f, UMath.Clamp01(s.Nerve)) * (Medic.Trusts(s) ? 1.5f : 1f);
             if (secs <= 0f) return;
             s.StayUntil = Time.time + secs;
             s.StayAt = s.Bot.Position;

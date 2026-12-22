@@ -50,12 +50,12 @@ namespace Mercy
                 Runs.RemoveAt(i);
                 float speed = 0f;
                 try { speed = r.Bot.MovementContext.ActualLinearVelocity; } catch { }
-                MercyPlugin.Log.LogInfo($"Debug surrender mid-run: {r.Bot.Profile?.Nickname} gives up at {speed:0.0} m/s (sprint {(r.Bot.IsSprintEnabled ? "on" : "off")}, held input {r.Bot.InputDirection.magnitude:0.00})");
+                MercyPlugin.Log.LogInfo($"Debug surrender mid-run: {r.Bot.Profile?.Nickname} gives up at {speed:0.0} m/s (sprint {(r.Bot.IsSprintEnabled ? "on" : "off")}, held input {UMath.Magnitude(r.Bot.InputDirection):0.00})");
                 SurrenderRegistry.Surrender(r.Bot, r.By, "debug key: mid-run", source: SurrenderSource.DebugKey);
                 if (!SurrenderRegistry.HoldsBot(r.Bot))
                 {
                     // Didn't take (mod off?): give him back the way we found him.
-                    r.Bot.Move(Vector2.zero);
+                    r.Bot.Move(UMath.Vector2Zero);
                     r.Bot.EnableSprint(false);
                     o.Mover.MovementResume();
                     MercyPlugin.Log.LogInfo($"Debug surrender mid-run: {r.Bot.Profile?.Nickname} didn't surrender; stopped and handed back");

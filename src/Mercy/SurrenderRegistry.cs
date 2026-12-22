@@ -302,7 +302,7 @@ namespace Mercy
             s.Personality = PersonalityOf(bot, h);
             SainAdapter.Leanings(s.Personality, out s.Fight, out s.Flee);
             // Hits only: bleeding lowers health too, and must not count as being shot.
-            s.HitHandler = (info, part, absorbed) =>
+            s.HitHandler = GameHook.Hit((info, part, absorbed) =>
             {
                 s.WasHit = true;
                 try { s.LastHitBy = Perception.PlayerOf(info.Player?.iPlayer); s.LastHitAt = Time.time; } catch { }
@@ -313,19 +313,19 @@ namespace Mercy
                 try { Restraint.OnPrisonerHit(s, info); } catch (System.Exception e) { MercyPlugin.Report("prisoner hit", e); }
                 // 0.21.0: a hit from outside the hold-up breaks it (queued; FireBreak.Tick acts).
                 try { FireBreak.OnHit(s, bot, false, info); } catch (System.Exception e) { MercyPlugin.Report("prisoner hit (fire break)", e); }
-            };
-            bot.BeingHitAction += s.HitHandler;
+            });
+            bot.add_BeingHitAction(s.HitHandler);
             // Death or despawn (Player.OnDead / unspawn raise it): everything of ours on him
             // stops that moment, before the ragdoll takes over; Tick removes the state.
-            s.DeathHandler = p => OnDeadOrGone(s);
-            bot.OnPlayerDeadOrUnspawn += s.DeathHandler;
+            s.DeathHandler = GameHook.Gone(p => OnDeadOrGone(s));
+            bot.add_OnPlayerDeadOrUnspawn(s.DeathHandler);
             States[bot] = s;
             SurrenderStats.Start(s);
             s.OfferUntil = Time.time + Settings.Between(Settings.OfferMin, Settings.OfferMax) * (1.2f - 0.4f * s.Nerve);
             AcknowledgeIfClose(s, captor);
             MercyPlugin.Log.LogInfo(
                 $"Surrender: {s.Name} ({bot.Profile?.Info?.Settings?.Role}), nerve {s.Nerve:0.00}, reaction {s.Reaction:0.00} s" +
-                $"{(string.IsNullOrEmpty(s.Personality) ? "" : ", " + s.Personality)}, voice {bot.Speaker?.PlayerVoice}, to {captor.Profile?.Nickname} {Vector3.Distance(captor.Position, bot.Position):0} m " +
+                $"{(string.IsNullOrEmpty(s.Personality) ? "" : ", " + s.Personality)}, voice {bot.Speaker?.PlayerVoice}, to {captor.Profile?.Nickname} {UMath.Distance(captor.Position, bot.Position):0} m " +
                 $"({(s.Accepted ? "close, acknowledged" : $"unanswered for now, lasts {s.OfferUntil - Time.time:0} s")}): {reason}");
             s.SetPhase(Phase.HandsUp, reason);
 
@@ -347,7 +347,7 @@ namespace Mercy
         private static void AcknowledgeIfClose(SurrenderState s, Player captor)
         {
             if (captor == null || captor.IsAI) return;
-            float d = Vector3.Distance(captor.Position, s.Bot.Position);
+            float d = UMath.Distance(captor.Position, s.Bot.Position);
             if (d <= Settings.AcknowledgeDistance.Value && Perception.LineClear(Perception.Eye(s.Bot), Perception.Eye(captor)))
             {
                 s.Accepted = true;
@@ -500,7 +500,7 @@ namespace Mercy
         {
             if (!s.HandsPending && !s.DrawPending) return true;
             float now = Time.time;
-            if (s.HandsPending && now - s.HandsSince < Mathf.Max(1f, 2f * Settings.DropRetrySeconds.Value)) return false;
+            if (s.HandsPending && now - s.HandsSince < UMath.Max(1f, 2f * Settings.DropRetrySeconds.Value)) return false;
             if (s.DrawPending && now - s.DrawSince < Settings.DrawHandoffTimeout.Value) return false;
             if (s.HandsPending)
             {
@@ -599,8 +599,8 @@ namespace Mercy
             foreach (SurrenderState s in States.Values)
             {
                 if (s.Bot == null || s.Bot == victim || s.Phase != Phase.HandsUp || s.Suspended) continue;
-                if ((s.Bot.Position - at).sqrMagnitude > r * r) continue;
-                if (!Perception.LineClear(Perception.Eye(s.Bot), at + Vector3.up * 1.2f)) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(s.Bot.Position, at))) > r * r) continue;
+                if (!Perception.LineClear(Perception.Eye(s.Bot), UMath.Add(at, UMath.Mul(UMath.Vector3Up, 1.2f)))) continue;
                 float roll = Dice.Value;
                 if (roll >= Settings.WitnessEscape.Value) continue;
                 s.BeginRetreat($"saw {what}", emergency: true);
@@ -697,18 +697,18 @@ namespace Mercy
                 {
                     // Raise only once the hands are empty, so he never poses holding a gun.
                     if (!s.DropPending)
-                        s.Progress += dt / Mathf.Max(0.01f, Settings.RaiseSeconds.Value);
+                        s.Progress += dt / UMath.Max(0.01f, Settings.RaiseSeconds.Value);
                 }
                 else
                 {
                     float lower = s.LowerSeconds > 0f ? s.LowerSeconds : Settings.LowerSeconds.Value;
                     // From behind his head the hands have further to go: the emergency 0.08 s
                     // whipped them past his head in ~5 frames. Kneel.MinLowerSeconds while kneeling.
-                    if (Kneel.Active(s)) lower = Mathf.Max(lower, Kneel.MinLowerSeconds);
-                    s.Progress -= dt / Mathf.Max(0.01f, lower);
+                    if (Kneel.Active(s)) lower = UMath.Max(lower, Kneel.MinLowerSeconds);
+                    s.Progress -= dt / UMath.Max(0.01f, lower);
                 }
-                s.Progress = Mathf.Clamp01(s.Progress);
-                s.Weight = Mathf.SmoothStep(0f, 1f, s.Progress);
+                s.Progress = UMath.Clamp01(s.Progress);
+                s.Weight = UMath.SmoothStep(0f, 1f, s.Progress);
 
                 if (s.ArmsUp && s.Progress >= 1f && !s.TimingLogged && s.TStart > 0f)
                 {
@@ -821,12 +821,12 @@ namespace Mercy
             if (bot == null) { s.HitHandler = null; s.DeathHandler = null; return; }
             if (s.HitHandler != null)
             {
-                try { s.Bot.BeingHitAction -= s.HitHandler; } catch (System.Exception e) { MercyPlugin.Report("unhook hit event", e); }
+                try { s.Bot.remove_BeingHitAction(s.HitHandler); } catch (System.Exception e) { MercyPlugin.Report("unhook hit event", e); }
                 s.HitHandler = null;
             }
             if (s.DeathHandler != null)
             {
-                try { s.Bot.OnPlayerDeadOrUnspawn -= s.DeathHandler; } catch (System.Exception e) { MercyPlugin.Report("unhook death event", e); }
+                try { s.Bot.remove_OnPlayerDeadOrUnspawn(s.DeathHandler); } catch (System.Exception e) { MercyPlugin.Report("unhook death event", e); }
                 s.DeathHandler = null;
             }
         }

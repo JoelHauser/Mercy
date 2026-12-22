@@ -139,7 +139,7 @@ namespace Mercy
             if (sp.Pending != null && sp.Priority > pr) return;
             sp.Pending = line;
             sp.Priority = pr;
-            sp.At = now + Mathf.Max(0f, delay);
+            sp.At = now + UMath.Max(0f, delay);
             sp.Until = sp.At + (pr == VoicePriority.Urgent ? 1.5f : 3f);
             _behind[bot] = behind;
         }

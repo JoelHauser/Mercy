@@ -100,7 +100,7 @@ namespace Mercy
                     log.Append($"{(log.Length > 0 ? "; " : "")}{SlotWord(slot)}: his {name} won't do ({fitWhy})");
                     continue;
                 }
-                float want = Mathf.Clamp01(0.8f * Greed(me));
+                float want = UMath.Clamp01(0.8f * Greed(me));
                 float roll = Dice.Value;
                 bool asks = roll < want;
                 log.Append($"{(log.Length > 0 ? "; " : "")}{SlotWord(slot)}: none of his own; the man wears a {name} ({worth}): want {want:0.00}, roll {roll:0.00} -> {(asks ? "tells him to drop it" : "lets it be")}");
@@ -110,8 +110,8 @@ namespace Mercy
                 g.Name = name;
                 g.Queued = true;
                 g.Given = false;
-                cs.Plan.Insert(Mathf.Min(cs.Step, cs.Plan.Count - 1), OrderKind.DropItem);
-                cs.NextOrderAt = Mathf.Max(cs.NextOrderAt, now + Dice.Range(0.4f, 1f));
+                cs.Plan.Insert(UMath.Min(cs.Step, cs.Plan.Count - 1), OrderKind.DropItem);
+                cs.NextOrderAt = UMath.Max(cs.NextOrderAt, now + Dice.Range(0.4f, 1f));
                 if (Settings.LogEncounter.Value || Settings.LogLoot.Value) MercyPlugin.Log.LogInfo($"{cs.Name}: gear he lacks, from {s.Name}: {log}");
                 return true;
             }
@@ -195,9 +195,9 @@ namespace Mercy
 
         private static void Take(ArmorComponent a, ref int cls, ref float dur)
         {
-            cls = Mathf.Max(cls, a.ArmorClass);
+            cls = UMath.Max(cls, a.ArmorClass);
             RepairableComponent r = a.Repairable;
-            if (r != null && r.MaxDurability > 0f) dur = Mathf.Min(dur, Mathf.Clamp01(r.Durability / r.MaxDurability));
+            if (r != null && r.MaxDurability > 0f) dur = UMath.Min(dur, UMath.Clamp01(r.Durability / r.MaxDurability));
         }
 
         private static int Cells(Item it)

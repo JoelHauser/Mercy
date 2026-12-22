@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using EFT;
 using HarmonyLib;
 using UnityEngine;
@@ -8,9 +10,17 @@ namespace Mercy
     // IK that keeps the hands on the weapon: FBBIKUpdate, IkProcess, AdjustElbows,
     // IkApply, then HandsController.ManualLateUpdate. A postfix there is the last word
     // on the arm bones before the frame renders.
-    [HarmonyPatch(typeof(Player), nameof(Player.VisualPass))]
-    internal static class ArmPosePatch
+    //
+    // SPT 5.0 (EFT 1.3.5): the arms of nearby players are solved together, after every VisualPass:
+    // VisualPass queues the player (EnqueueLocalSceneIkPlayer) and the batch then writes his arm bones
+    // and calls Player.IkApply (order seen in game with Smoker's IK trace, 2026-12-09). So a man who
+    // was queued this frame is posed after his IkApply, everyone else at the end of VisualPass, and
+    // nobody twice in one frame (a second pass would blend partial weights twice).
+    internal sealed class ArmPosePatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(Player), nameof(Player.VisualPass));
+
+        [PatchPostfix]
         // Runs for every player every frame, so the common case (nobody held) is one static
         // count test. The game only calls VisualPass for the living (Player.LateUpdate checks
         // HealthController.IsAlive), and a held bot that died is flagged Dead by the game's
@@ -25,7 +35,32 @@ namespace Mercy
             // of it blended partial weights twice (arms and hands crept towards their targets,
             // then jumped back on the next animated frame). Nothing else writes the arm bones on
             // those frames with empty hands (AbstractHandsController.ManualLateUpdate is empty).
-            if (!Kneel.BodyUpdated(__instance)) return;
+            if (!Kneel.BodyUpdated(__instance)) { s.PosePending = false; return; }
+            if (s.IkQueuedFrame == Time.frameCount)
+            {
+                // Still pending from the last time he was queued: his IkApply never came. After a few
+                // in a row he is posed here instead (ArmBatchAppliedPatch takes it back if it runs).
+                if (s.PosePending && ++s.IkMissed == 3)
+                    MercyPlugin.Log.LogWarning($"{s.Name}: queued for the game's arm batch but never finished by it; posed at the end of VisualPass");
+                s.PosePending = s.IkMissed < 3;
+                if (s.PosePending) return;
+            }
+            else s.PosePending = false;
+            NoteWhere(s, 1);
+            Pose(__instance, s);
+        }
+
+        // Once per surrender and place, so a log shows which of the two poses him.
+        internal static void NoteWhere(SurrenderState s, int where)
+        {
+            if ((s.PosedWhere & where) != 0) return;
+            s.PosedWhere |= where;
+            if (Settings.LogDecisions.Value || Settings.VerboseLogs.Value)
+                MercyPlugin.Log.LogInfo($"{s.Name}: posed {(where == 1 ? "at the end of VisualPass" : "after the game's arm batch")}");
+        }
+
+        internal static void Pose(Player __instance, SurrenderState s)
+        {
             // 1.1.1 (a player's video + Joel's test): lying down, the hands-up arms were laid over a
             // body on the ground. While he is down (HandsPose.Down: prone or the game's lie-down /
             // get-up transition) his hands come down quickly (SurrenderRegistry: LyingDown) and
@@ -72,6 +107,36 @@ namespace Mercy
                 catch (System.Exception e) { MercyPlugin.Report("fingers", e); }
             }
             Perf.End(Perf.Sec.Pose, t0);
+        }
+    }
+
+    internal sealed class ArmBatchQueuedPatch : MercyPatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(Player), nameof(Player.EnqueueLocalSceneIkPlayer));
+
+        [PatchPostfix]
+        private static void Postfix(Player player)
+        {
+            if (!SurrenderRegistry.Any || player == null) return;
+            if (SurrenderRegistry.TryGet(player, out SurrenderState s)) s.IkQueuedFrame = Time.frameCount;
+        }
+    }
+
+    internal sealed class ArmBatchAppliedPatch : MercyPatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(Player), nameof(Player.IkApply));
+
+        [PatchPostfix]
+        private static void Postfix(Player __instance)
+        {
+            if (!SurrenderRegistry.Any) return;
+            if (!SurrenderRegistry.TryGet(__instance, out SurrenderState s)) return;
+            s.IkMissed = 0;
+            if (!s.PosePending) return;
+            s.PosePending = false;
+            if (s.Dead || s.IkQueuedFrame != Time.frameCount) return;
+            ArmPosePatch.NoteWhere(s, 2);
+            ArmPosePatch.Pose(__instance, s);
         }
     }
 
@@ -133,24 +198,24 @@ namespace Mercy
                                       Vector3 foreDir, Vector3 fingers, Vector3 thumbDir, Vector3 palmFaces, float ww)
         {
             if (ww <= 0.001f || palm == null || middle == null || thumb == null) return;
-            if (foreDir.sqrMagnitude < 1e-6f || fingers.sqrMagnitude < 1e-6f) return;
-            Vector3 fW = fingers.normalized;
+            if (UMath.SqrMagnitude(foreDir) < 1e-6f || UMath.SqrMagnitude(fingers) < 1e-6f) return;
+            Vector3 fW = UMath.Normalized(fingers);
             float bend = Vector3.Angle(foreDir, fW);
-            if (bend > WristMax) fW = Vector3.Slerp(foreDir.normalized, fW, WristMax / bend);
+            if (bend > WristMax) fW = Vector3.Slerp(UMath.Normalized(foreDir), fW, WristMax / bend);
             Vector3 inward = Vector3.ProjectOnPlane(thumbDir, fW);
-            if (inward.sqrMagnitude < 1e-6f) return;
+            if (UMath.SqrMagnitude(inward) < 1e-6f) return;
             inward.Normalize();
-            Vector3 thumbWant = inward * Mathf.Cos(ThumbTilt * Mathf.Deg2Rad) + palmFaces.normalized * Mathf.Sin(ThumbTilt * Mathf.Deg2Rad);
-            if (Settings.KneelBracePalmFlip.Value) thumbWant = -thumbWant;
+            Vector3 thumbWant = UMath.Add(UMath.Mul(inward, UMath.Cos(ThumbTilt * Mathf.Deg2Rad)), UMath.Mul(UMath.Normalized(palmFaces), UMath.Sin(ThumbTilt * Mathf.Deg2Rad)));
+            if (Settings.KneelBracePalmFlip.Value) thumbWant = UMath.Neg(thumbWant);
             thumbWant = Vector3.ProjectOnPlane(thumbWant, fW);
-            Vector3 fLive = middle.position - palm.position;
-            Vector3 tLive = Vector3.ProjectOnPlane(thumb.position - palm.position, fLive);
-            if (thumbWant.sqrMagnitude < 1e-6f || tLive.sqrMagnitude < 1e-8f || fLive.sqrMagnitude < 1e-6f) return;
+            Vector3 fLive = UMath.Sub(middle.position, palm.position);
+            Vector3 tLive = Vector3.ProjectOnPlane(UMath.Sub(thumb.position, palm.position), fLive);
+            if (UMath.SqrMagnitude(thumbWant) < 1e-6f || UMath.SqrMagnitude(tLive) < 1e-8f || UMath.SqrMagnitude(fLive) < 1e-6f) return;
             Quaternion turn = Quaternion.LookRotation(fW, thumbWant) * Quaternion.Inverse(Quaternion.LookRotation(fLive, tLive));
             Quaternion want = Quaternion.Slerp(palm.rotation, turn * palm.rotation, ww);
             if (ta != null && tb != null)
             {
-                Quaternion part = Quaternion.Slerp(Quaternion.identity, TwistAbout(want * Quaternion.Inverse(palm.rotation), foreDir), 1f / 3f);
+                Quaternion part = Quaternion.Slerp(UMath.QuaternionIdentity, TwistAbout(want * Quaternion.Inverse(palm.rotation), foreDir), 1f / 3f);
                 ta.rotation = part * ta.rotation;
                 tb.rotation = part * tb.rotation;
             }
@@ -161,8 +226,8 @@ namespace Mercy
         internal static Quaternion TwistAbout(Quaternion q, Vector3 axis)
         {
             Vector3 v = Vector3.Project(new Vector3(q.x, q.y, q.z), axis);
-            float m = Mathf.Sqrt(v.x * v.x + v.y * v.y + v.z * v.z + q.w * q.w);
-            if (m < 1e-6f) return Quaternion.identity;
+            float m = UMath.Sqrt(v.x * v.x + v.y * v.y + v.z * v.z + q.w * q.w);
+            if (m < 1e-6f) return UMath.QuaternionIdentity;
             return new Quaternion(v.x / m, v.y / m, v.z / m, q.w / m);
         }
 
@@ -189,7 +254,7 @@ namespace Mercy
                 float w = s.Weight * Settings.PoseStrength.Value;
                 Vector3 ribcage = bones.Ribcage.Original.position;
 
-                int count = Mathf.Min(bones.Upperarms.Length, bones.Forearms.Length);
+                int count = UMath.Min(bones.Upperarms.Length, bones.Forearms.Length);
                 for (int i = 0; i < count; i++)
                 {
                     Transform upper = bones.Upperarms[i];
@@ -197,7 +262,7 @@ namespace Mercy
                     if (upper == null || fore == null) continue;
 
                     // Which side this arm is on, from where it actually is.
-                    float side = Vector3.Dot(upper.position - ribcage, right) >= 0f ? 1f : -1f;
+                    float side = UMath.Dot(UMath.Sub(upper.position, ribcage), right) >= 0f ? 1f : -1f;
                     Transform palm = side > 0f ? bones.RightPalm : bones.LeftPalm;
                     if (palm == null) continue;
                     // The left arm is handed to the game's middle-finger animation while it plays.
@@ -208,9 +273,10 @@ namespace Mercy
 
                     float raise = (Settings.UpperArmRaise.Value + shake.x) * Mathf.Deg2Rad;
                     float ahead = Settings.UpperArmForward.Value * Mathf.Deg2Rad;
-                    Vector3 outward = right * side;
-                    Vector3 upperDir = (outward * Mathf.Cos(ahead) + fwd * Mathf.Sin(ahead)) * Mathf.Cos(raise)
-                                       + up * Mathf.Sin(raise);
+                    Vector3 outward = UMath.Mul(right, side);
+                    Vector3 upperDir = UMath.Add(UMath.Mul((UMath.Add(UMath.Mul(outward, UMath.Cos(ahead)), UMath.Mul(fwd, UMath.Sin(ahead)))), UMath.Cos(raise)
+)
+, UMath.Mul(up, UMath.Sin(raise)));
 
                     // Forearm starts straight up, tips forward about the body's right
                     // axis, then in towards the head about its forward axis.
@@ -226,7 +292,7 @@ namespace Mercy
 
                     float twist = Settings.ForearmTwist.Value * side * armW;
                     if (twist != 0f)
-                        fore.rotation = Quaternion.AngleAxis(twist, palm.position - fore.position) * fore.rotation;
+                        fore.rotation = Quaternion.AngleAxis(twist, UMath.Sub(palm.position, fore.position)) * fore.rotation;
 
                     // Palms to the captor, fingers up along the forearm, thumbs towards the head:
                     // with the arm's roll now its own, the wrist is set too (before, the palm
@@ -235,7 +301,7 @@ namespace Mercy
                     int hi = side > 0f ? 1 : 0;
                     if (hr != null && hr.Ok(hi))
                         SetWrist(palm, hr.Middle[hi], hr.Thumb[hi], hr.TwistA[hi], hr.TwistB[hi],
-                                 palm.position - fore.position, foreDir, -outward, fwd, armW);
+                                 UMath.Sub(palm.position, fore.position), foreDir, UMath.Neg(outward), fwd, armW);
                 }
                 if (!s.PoseLogged && s.Weight >= 1f && s.HeadHands <= 0f && w >= 0.999f) LogPose(player, bones, s, lean);
             }
@@ -261,14 +327,14 @@ namespace Mercy
         {
             lean = 0f;
             if (!TorsoFrame(player, bones, out right, out up, out fwd)) return false;
-            Vector3 g = Vector3.ProjectOnPlane(Vector3.up, right);
-            if (g.sqrMagnitude < 0.25f) return true;   // lying on his side: the torso frame as it is
+            Vector3 g = Vector3.ProjectOnPlane(UMath.Vector3Up, right);
+            if (UMath.SqrMagnitude(g) < 0.25f) return true;   // lying on his side: the torso frame as it is
             g.Normalize();
             lean = Vector3.SignedAngle(g, up, right);
-            float k = Mathf.Clamp01(Settings.ArmUpright.Value);
+            float k = UMath.Clamp01(Settings.ArmUpright.Value);
             if (k <= 0f) return true;
-            up = Vector3.Slerp(up, g, k).normalized;
-            fwd = Vector3.Cross(right, up);
+            up = UMath.Normalized(Vector3.Slerp(up, g, k));
+            fwd = UMath.Cross(right, up);
             return true;
         }
 
@@ -285,14 +351,14 @@ namespace Mercy
             Transform f0 = bones.Forearms[0], f1 = bones.Forearms[1];
             if (f0 == null || f1 == null) return;
             // Which forearm is which: the one nearer each palm (the array's order isn't assumed).
-            if ((f0.position - bones.LeftPalm.position).sqrMagnitude > (f1.position - bones.LeftPalm.position).sqrMagnitude) { Transform t = f0; f0 = f1; f1 = t; }
-            float vl = Vector3.Angle(bones.LeftPalm.position - f0.position, Vector3.up);
-            float vr = Vector3.Angle(bones.RightPalm.position - f1.position, Vector3.up);
+            if (UMath.SqrMagnitude((UMath.Sub(f0.position, bones.LeftPalm.position))) > UMath.SqrMagnitude((UMath.Sub(f1.position, bones.LeftPalm.position)))) { Transform t = f0; f0 = f1; f1 = t; }
+            float vl = Vector3.Angle(UMath.Sub(bones.LeftPalm.position, f0.position), UMath.Vector3Up);
+            float vr = Vector3.Angle(UMath.Sub(bones.RightPalm.position, f1.position), UMath.Vector3Up);
             Vector3 hc = head.position; hc.y = 0f;
             Vector3 pl = bones.LeftPalm.position; pl.y = 0f;
             Vector3 pr = bones.RightPalm.position; pr.y = 0f;
             MercyPlugin.Log.LogInfo($"{s.Name}: hands-up pose: wrists {hl * 100f:+0;-0} / {hr * 100f:+0;-0} cm against the top of his head (left/right), " +
-                $"forearms {vl:0} / {vr:0} deg off vertical, {Vector3.Distance(pl, hc) * 100f:0} / {Vector3.Distance(pr, hc) * 100f:0} cm out from his head; " +
+                $"forearms {vl:0} / {vr:0} deg off vertical, {UMath.Distance(pl, hc) * 100f:0} / {UMath.Distance(pr, hc) * 100f:0} cm out from his head; " +
                 $"torso lean {lean:0} deg ({(Kneel.Active(s) ? "kneeling" : "standing")}, upright {Settings.ArmUpright.Value:0.00})");
         }
 
@@ -304,30 +370,30 @@ namespace Mercy
             Transform body = player.Transform.Original;
             Vector3 bodyRight = body.right;
             right = bodyRight;
-            up = Vector3.up;
-            fwd = Vector3.ProjectOnPlane(body.forward, Vector3.up).normalized;
+            up = UMath.Vector3Up;
+            fwd = UMath.Normalized(Vector3.ProjectOnPlane(body.forward, UMath.Vector3Up));
 
             Transform head = bones.Head?.Original;
             if (bones.Upperarms.Length >= 2 && bones.Upperarms[0] != null && bones.Upperarms[1] != null && head != null)
             {
-                Vector3 shoulders = bones.Upperarms[1].position - bones.Upperarms[0].position;
-                if (Vector3.Dot(shoulders, bodyRight) < 0f) shoulders = -shoulders;
-                Vector3 spine = head.position - bones.Ribcage.Original.position;
-                if (shoulders.sqrMagnitude > 1e-4f && spine.sqrMagnitude > 1e-4f)
+                Vector3 shoulders = UMath.Sub(bones.Upperarms[1].position, bones.Upperarms[0].position);
+                if (UMath.Dot(shoulders, bodyRight) < 0f) shoulders = UMath.Neg(shoulders);
+                Vector3 spine = UMath.Sub(head.position, bones.Ribcage.Original.position);
+                if (UMath.SqrMagnitude(shoulders) > 1e-4f && UMath.SqrMagnitude(spine) > 1e-4f)
                 {
-                    Vector3 r = shoulders.normalized;
-                    Vector3 u = Vector3.ProjectOnPlane(spine, r).normalized;
-                    if (u.sqrMagnitude > 0.5f)
+                    Vector3 r = UMath.Normalized(shoulders);
+                    Vector3 u = UMath.Normalized(Vector3.ProjectOnPlane(spine, r));
+                    if (UMath.SqrMagnitude(u) > 0.5f)
                     {
                         right = r;
                         up = u;
-                        fwd = Vector3.Cross(right, up);
+                        fwd = UMath.Cross(right, up);
                         return true;
                     }
                 }
             }
-            if (fwd.sqrMagnitude < 0.5f) return false;
-            right = Vector3.Cross(Vector3.up, fwd);
+            if (UMath.SqrMagnitude(fwd) < 0.5f) return false;
+            right = UMath.Cross(UMath.Vector3Up, fwd);
             return true;
         }
 
@@ -355,24 +421,24 @@ namespace Mercy
             s.ArmAxisTries++;
             if (!TorsoFrame(player, b, out Vector3 right, out _, out _)) return;
             Vector3 ribcage = b.Ribcage.Original.position;
-            int count = Mathf.Min(b.Upperarms.Length, b.Forearms.Length);
+            int count = UMath.Min(b.Upperarms.Length, b.Forearms.Length);
             for (int i = 0; i < count; i++)
             {
                 Transform upper = b.Upperarms[i], fore = b.Forearms[i];
                 if (upper == null || fore == null) continue;
-                int hi = Vector3.Dot(upper.position - ribcage, right) >= 0f ? 1 : 0;
+                int hi = UMath.Dot(UMath.Sub(upper.position, ribcage), right) >= 0f ? 1 : 0;
                 if (s.ArmAxisOk[hi]) continue;
                 Transform palm = hi == 1 ? b.RightPalm : b.LeftPalm;
                 if (palm == null) continue;
-                Vector3 u = fore.position - upper.position, f = palm.position - fore.position;
-                if (u.sqrMagnitude < 1e-4f || f.sqrMagnitude < 1e-4f) continue;
+                Vector3 u = UMath.Sub(fore.position, upper.position), f = UMath.Sub(palm.position, fore.position);
+                if (UMath.SqrMagnitude(u) < 1e-4f || UMath.SqrMagnitude(f) < 1e-4f) continue;
                 float flex = Vector3.Angle(u, f);
                 if (flex < 20f || flex > 160f) continue;
-                Vector3 hinge = Vector3.Cross(u, f).normalized;
+                Vector3 hinge = UMath.Normalized(UMath.Cross(u, f));
                 Quaternion iu = Quaternion.Inverse(upper.rotation), ifo = Quaternion.Inverse(fore.rotation);
-                s.ArmUpAlong[hi] = iu * u.normalized;
+                s.ArmUpAlong[hi] = iu * UMath.Normalized(u);
                 s.ArmUpHinge[hi] = iu * hinge;
-                s.ArmForeAlong[hi] = ifo * f.normalized;
+                s.ArmForeAlong[hi] = ifo * UMath.Normalized(f);
                 s.ArmForeHinge[hi] = ifo * hinge;
                 s.ArmAxisOk[hi] = true;
                 if (Settings.VerboseLogs.Value || Settings.LogKneel.Value)
@@ -388,10 +454,10 @@ namespace Mercy
         internal static void PoseArm(Transform upper, Transform fore, Transform palm, Vector3 upperDir, Vector3 foreDir, SurrenderState s, int hi, float w, float roll)
         {
             if (w <= 0f) return;
-            Vector3 hn = Vector3.Cross(upperDir, foreDir);
-            Vector3 cu = fore.position - upper.position, cf = palm.position - fore.position;
-            Vector3 hc = Vector3.Cross(cu, cf);
-            if (hn.sqrMagnitude < 1e-6f || upperDir.sqrMagnitude < 1e-6f || foreDir.sqrMagnitude < 1e-6f || cu.sqrMagnitude < 1e-6f || cf.sqrMagnitude < 1e-6f)
+            Vector3 hn = UMath.Cross(upperDir, foreDir);
+            Vector3 cu = UMath.Sub(fore.position, upper.position), cf = UMath.Sub(palm.position, fore.position);
+            Vector3 hc = UMath.Cross(cu, cf);
+            if (UMath.SqrMagnitude(hn) < 1e-6f || UMath.SqrMagnitude(upperDir) < 1e-6f || UMath.SqrMagnitude(foreDir) < 1e-6f || UMath.SqrMagnitude(cu) < 1e-6f || UMath.SqrMagnitude(cf) < 1e-6f)
             {
                 Aim(upper, fore, upperDir, w);
                 Aim(fore, palm, foreDir, w);
@@ -400,7 +466,7 @@ namespace Mercy
             bool abs = s != null && s.ArmAxisOk[hi] && roll > 0f;
             Quaternion lookU = Quaternion.LookRotation(upperDir, hn);
             // Carried rigidly (keeps today's roll): needs the current bend plane.
-            Quaternion relU = hc.sqrMagnitude > 1e-6f
+            Quaternion relU = UMath.SqrMagnitude(hc) > 1e-6f
                 ? lookU * Quaternion.Inverse(Quaternion.LookRotation(cu, hc)) * upper.rotation
                 : Quaternion.FromToRotation(cu, upperDir) * upper.rotation;
             Quaternion wantU = abs
@@ -409,12 +475,12 @@ namespace Mercy
             upper.rotation = Quaternion.Slerp(upper.rotation, wantU, w);
 
             // The forearm, from where the upper arm put it.
-            cu = fore.position - upper.position;
-            cf = palm.position - fore.position;
-            hc = Vector3.Cross(cu, cf);
-            if (cf.sqrMagnitude < 1e-6f) return;
+            cu = UMath.Sub(fore.position, upper.position);
+            cf = UMath.Sub(palm.position, fore.position);
+            hc = UMath.Cross(cu, cf);
+            if (UMath.SqrMagnitude(cf) < 1e-6f) return;
             Quaternion lookF = Quaternion.LookRotation(foreDir, hn);
-            Quaternion relF = hc.sqrMagnitude > 1e-6f
+            Quaternion relF = UMath.SqrMagnitude(hc) > 1e-6f
                 ? lookF * Quaternion.Inverse(Quaternion.LookRotation(cf, hc)) * fore.rotation
                 : Quaternion.FromToRotation(cf, foreDir) * fore.rotation;
             Quaternion wantF = abs
@@ -426,8 +492,8 @@ namespace Mercy
         // Turn `bone` so the direction to `child` matches `desired`, blended by w.
         internal static void Aim(Transform bone, Transform child, Vector3 desired, float w)
         {
-            Vector3 current = child.position - bone.position;
-            if (current.sqrMagnitude < 1e-6f) return;
+            Vector3 current = UMath.Sub(child.position, bone.position);
+            if (UMath.SqrMagnitude(current) < 1e-6f) return;
             Quaternion target = Quaternion.FromToRotation(current, desired) * bone.rotation;
             bone.rotation = Quaternion.Slerp(bone.rotation, target, w);
         }
@@ -437,9 +503,9 @@ namespace Mercy
         private static Vector2 Tremble(SurrenderState s, int arm)
         {
             float amp = Presence.Neutral ? 0f : Settings.TrembleDegrees.Value * Presence.Tremble(s);
-            if (amp <= 0f) return Vector2.zero;
+            if (amp <= 0f) return UMath.Vector2Zero;
             float t = Time.time * Settings.TrembleSpeed.Value + s.Seed + arm * 13.7f;
-            return new Vector2(Mathf.PerlinNoise(t, 0.5f) - 0.5f, Mathf.PerlinNoise(0.5f, t) - 0.5f) * (2f * amp);
+            return UMath.Mul(new Vector2(Mathf.PerlinNoise(t, 0.5f) - 0.5f, Mathf.PerlinNoise(0.5f, t) - 0.5f), (2f * amp));
         }
     }
 }

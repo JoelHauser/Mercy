@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
@@ -223,7 +225,7 @@ namespace Mercy
             Vector3 at = captor.GetPlayer.Position;
             for (int i = 0; i < g.MembersCount; i++)
             {
-                BotOwner m = g.Member(i);
+                BotOwner m = g.BotAt(i);
                 if (m == null || m == captor || m.IsDead || m.BotState != EBotState.Active) continue;
                 Player mp = m.GetPlayer;
                 if (mp == null || mp == s.Bot || !Perception.Alive(mp) || SurrenderRegistry.HoldsBot(mp)) continue;
@@ -232,7 +234,7 @@ namespace Mercy
                 // shares the group's enemies) treated the man as any enemy once he came into view:
                 // the "squadmate suddenly kills the prisoner". A spare decision (no custody) still
                 // reaches only those near enough to see it.
-                if (!custody && (mp.Position - at).sqrMagnitude > r * r) continue;
+                if (!custody && UMath.SqrMagnitude((UMath.Sub(mp.Position, at))) > r * r) continue;
                 SquadDecision(s, m, captor, decision, custody);
             }
         }
@@ -270,7 +272,7 @@ namespace Mercy
                 SquadKill(s, m, $"goes against {captorName}'s {decision} (personality {Personality(mp, h)}, chance {rejectChance:0.000}, roll {roll:0.000})");
                 return;
             }
-            bool near = (mp.Position - s.Bot.Position).sqrMagnitude < 25f * 25f;
+            bool near = UMath.SqrMagnitude((UMath.Sub(mp.Position, s.Bot.Position))) < 25f * 25f;
             float watch = custody && near ? Settings.WatchSeconds.Value * Dice.Range(0.6f, 1.2f) : 0f;
             Set(s, m, holds, $"{captorName}'s {decision}{(watch > 0f ? ", watches him" : "")}", squad: true, watch: watch);
         }
@@ -320,7 +322,7 @@ namespace Mercy
                 // 0.20.0: a squadmate covering this man reacts by his own sight and reaction time
                 // (Overwatch.Watch); one who never sees it takes his squad's word a moment later.
                 if (Overwatch.ReactsHimself(s, e.Observer)) continue;
-                bool saw = (e.Observer.Position - s.Bot.Position).sqrMagnitude < r * r && Perception.LineClear(Perception.Eye(e.Observer), eye);
+                bool saw = UMath.SqrMagnitude((UMath.Sub(e.Observer.Position, s.Bot.Position))) < r * r && Perception.LineClear(Perception.Eye(e.Observer), eye);
                 if (saw) Distrust(SurrenderRegistry.HistoryOf(e.Observer), s.Bot);
                 if (e.Holds) Set(s, e.Owner, RestraintKind.Reject, $"{s.Name} {what}{(saw ? "" : " (his squad's word)")}", e.Squad);
             }
@@ -361,7 +363,7 @@ namespace Mercy
                 {
                     string line = $"{Name(shooter)} hit {s.Name} ({s.Phase}{(s.Custody != null ? $", in {s.Custody.Name}'s custody" : "")}): " +
                         $"{(squad ? "he is of the captor's squad and was never told" : shooter == s.Captor ? "the man he gave up to, who never answered the surrender (no decision to spare him)" : "not of the captor's squad: an outsider's own fight")}; his target {(goal != null ? Name(goal) : "none")}, " +
-                        $"his EnemyInfo on him {(seenInfo == null ? "none" : seenInfo.IsVisible ? "visible" : "not visible")}, layer {layer}, {Vector3.Distance(shooter.Position, s.Bot.Position):0} m";
+                        $"his EnemyInfo on him {(seenInfo == null ? "none" : seenInfo.IsVisible ? "visible" : "not visible")}, layer {layer}, {UMath.Distance(shooter.Position, s.Bot.Position):0} m";
                     if (squad) MercyPlugin.Log.LogWarning("PRISONER HIT WITHOUT A DECISION: " + line);
                     else if (Settings.LogRestraint.Value) MercyPlugin.Log.LogInfo("Restraint: no decision about him: " + line);
                 }
@@ -398,7 +400,7 @@ namespace Mercy
             if (Truce.Active) Truce.Tick();   // 0.28.0
             if (!SurrenderRegistry.Any) return;
             GameWorld world = Singleton<GameWorld>.Instance;
-            List<Player> all = world?.AllAlivePlayersList;
+            var all = world?.AllAlivePlayersList;
             if (all == null) return;
 
             Prisoners.Clear();
@@ -420,7 +422,7 @@ namespace Mercy
             {
                 Player p = all[i];
                 if (p == null || !p.IsAI || p == s.Bot) continue;
-                if ((p.Position - at).sqrMagnitude > r * r) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(p.Position, at))) > r * r) continue;
                 BotOwner o = p.AIData?.BotOwner;
                 if (o == null || o.IsDead || o.BotState != EBotState.Active || SurrenderRegistry.HoldsBot(p)) continue;
                 EnemyInfo info = Perception.InfoAbout(o, s.Bot);
@@ -520,7 +522,7 @@ namespace Mercy
 
             float mercy = Mercy(p, h);
             float baseChance = situation == 0 ? Settings.ObserverRespect.Value : Settings.FleeingRespect.Value;
-            float chance = Mathf.Clamp(baseChance * mercy, 0f, 0.97f);
+            float chance = UMath.Clamp(baseChance * mercy, 0f, 0.97f);
             float roll = Dice.Value;
             string why = $"{who} {(situation == 0 ? "has his hands up" : "runs, unarmed")}; mercy x{mercy:0.00} ({Personality(p, h)}), chance {chance:0.00}, roll {roll:0.00}";
             if (roll < chance)
@@ -539,7 +541,7 @@ namespace Mercy
             Player self = o.GetPlayer;
             if (infos != null)
             {
-                foreach (KeyValuePair<IPlayer, EnemyInfo> kv in infos)
+                foreach (var kv in infos)
                 {
                     EnemyInfo e = kv.Value;
                     if (e == null || !e.IsVisible || Perception.Same(e.Person, prisoner)) continue;
@@ -674,7 +676,7 @@ namespace Mercy
             foreach (RestraintEntry e in map.Values) e.Rejudged = false;   // 0.24.0: one renewed decision per release
             float now = Time.time;
             for (int i = Detached.Count - 1; i >= 0; i--) if (Detached[i].Bot == p) Detached.RemoveAt(i);
-            Detached.Add(new Detachment { Bot = p, Name = s.Name, Until = now + secs, Next = now + 0.25f, Since = now, Hard = now + Mathf.Max(secs, Settings.EscapeMemory.Value) });
+            Detached.Add(new Detachment { Bot = p, Name = s.Name, Until = now + secs, Next = now + 0.25f, Since = now, Hard = now + UMath.Max(secs, Settings.EscapeMemory.Value) });
             if (Settings.LogRestraint.Value || Settings.LogFireBreak.Value)
             {
                 var names = new System.Text.StringBuilder();
@@ -737,7 +739,7 @@ namespace Mercy
                 BotOwner ob = e.Owner ?? o.AIData?.BotOwner;
                 EnemyInfo info = ob != null ? Perception.InfoAbout(ob, p) : null;
                 bool sees = info != null && info.IsVisible;
-                float dist = Vector3.Distance(o.Position, p.Position);
+                float dist = UMath.Distance(o.Position, p.Position);
                 if (hard)
                 {
                     // The memory is over: no permanent immunity. Unseen: nothing to reactivate from.
@@ -752,7 +754,7 @@ namespace Mercy
                 if (!sees || e.Rejudged) continue;
                 BotHistory h = SurrenderRegistry.HistoryOf(o);
                 float mercy = Mercy(o, h);
-                float chance = Mathf.Clamp(Settings.FleeingRespect.Value * mercy, 0f, 0.97f);
+                float chance = UMath.Clamp(Settings.FleeingRespect.Value * mercy, 0f, 0.97f);
                 float roll = Dice.Value;
                 string armed = Arsenal.DescribeArmed(p);
                 if (roll < chance)
@@ -837,7 +839,7 @@ namespace Mercy
             foreach (RestraintEntry e in map.Values)
             {
                 if (!Perception.Alive(e.Observer)) continue;
-                if ((e.Observer.Position - p.Position).sqrMagnitude > r * r || !Perception.LineClear(Perception.Eye(e.Observer), eye)) continue;
+                if (UMath.SqrMagnitude((UMath.Sub(e.Observer.Position, p.Position))) > r * r || !Perception.LineClear(Perception.Eye(e.Observer), eye)) continue;
                 Distrust(SurrenderRegistry.HistoryOf(e.Observer), p);
                 sb.Append(sb.Length > 0 ? ", " : "").Append(Name(e.Observer));
             }
@@ -980,17 +982,18 @@ namespace Mercy
     }
 
     // BotMemory.GoalEnemy setter: a restrained bot's target can't become that prisoner.
-    [HarmonyPatch(typeof(BotMemory), nameof(BotMemory.GoalEnemy), MethodType.Setter)]
-    internal static class GoalEnemyPatch
+    internal sealed class GoalEnemyPatch : MercyPatch
     {
-        [HarmonyPrefix]
-        private static bool Prefix(EnemyInfo value, BotOwner ____owner)
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredPropertySetter(typeof(BotMemory), nameof(BotMemory.GoalEnemy));
+
+        [PatchPrefix]
+        private static bool Prefix(BotMemory __instance, EnemyInfo value)
         {
             if ((!Restraint.Any && !ScenarioShield.Active && !Truce.Active) || value == null) return true;
             long t0 = Perf.Begin();
             try
             {
-                Player self = ____owner?.GetPlayer;
+                Player self = __instance._owner?.GetPlayer;
                 return !Restraint.HoldsFire(self, value.Person) && !ScenarioShield.Blocks(self, value.Person) && !Truce.Blocks(self, value.Person);
             }
             catch { return true; }
@@ -999,35 +1002,37 @@ namespace Mercy
     }
 
     // ShootData.Shoot: the vanilla AI shot. No shot at a prisoner he holds fire at.
-    [HarmonyPatch(typeof(ShootData), nameof(ShootData.Shoot))]
-    internal static class ShootDataPatch
+    internal sealed class ShootDataPatch : MercyPatch
     {
-        [HarmonyPrefix]
-        private static bool Prefix(BotOwner ____owner, ref bool __result)
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(ShootData), nameof(ShootData.Shoot));
+
+        [PatchPrefix]
+        private static bool Prefix(ShootData __instance, ref bool __result)
         {
             if (!Restraint.Any && !ScenarioShield.Active && !Truce.Active) return true;
             long t0 = Perf.Begin();
             try
             {
-                EnemyInfo goal = ____owner?.Memory?.GoalEnemy;
+                BotOwner owner = __instance._owner;
+                EnemyInfo goal = owner?.Memory?.GoalEnemy;
                 if (goal == null) return true;
-                if (Truce.Blocks(____owner.GetPlayer, goal.Person))
+                if (Truce.Blocks(owner.GetPlayer, goal.Person))
                 {
-                    Truce.LogBlocked(____owner.GetPlayer, Perception.PlayerOf(goal.Person), "ShootData.Shoot");
-                    ____owner.ShootData.EndShoot();
+                    Truce.LogBlocked(owner.GetPlayer, Perception.PlayerOf(goal.Person), "ShootData.Shoot");
+                    owner.ShootData.EndShoot();
                     __result = false;
                     return false;
                 }
-                if (ScenarioShield.Blocks(____owner.GetPlayer, goal.Person))
+                if (ScenarioShield.Blocks(owner.GetPlayer, goal.Person))
                 {
-                    ScenarioShield.LogBlocked(____owner.GetPlayer, Perception.PlayerOf(goal.Person), "ShootData.Shoot");
-                    ____owner.ShootData.EndShoot();
+                    ScenarioShield.LogBlocked(owner.GetPlayer, Perception.PlayerOf(goal.Person), "ShootData.Shoot");
+                    owner.ShootData.EndShoot();
                     __result = false;
                     return false;
                 }
-                if (!Restraint.HoldsFire(____owner.GetPlayer, goal.Person)) return true;
-                Restraint.LogLeakBlocked(____owner.GetPlayer, Perception.PlayerOf(goal.Person), "ShootData.Shoot");
-                ____owner.ShootData.EndShoot();
+                if (!Restraint.HoldsFire(owner.GetPlayer, goal.Person)) return true;
+                Restraint.LogLeakBlocked(owner.GetPlayer, Perception.PlayerOf(goal.Person), "ShootData.Shoot");
+                owner.ShootData.EndShoot();
                 __result = false;
                 return false;
             }
@@ -1037,10 +1042,11 @@ namespace Mercy
     }
 
     // FirearmController.SetTriggerPressed: last line for any AI fire path.
-    [HarmonyPatch(typeof(Player.FirearmController), nameof(Player.FirearmController.SetTriggerPressed))]
-    internal static class TriggerPatch
+    internal sealed class TriggerPatch : MercyPatch
     {
-        [HarmonyPrefix]
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(Player.FirearmController), nameof(Player.FirearmController.SetTriggerPressed));
+
+        [PatchPrefix]
         private static void Prefix(Player.FirearmController __instance, ref bool pressed)
         {
             if (!pressed || (!Restraint.Any && !ScenarioShield.Active && !SurrenderRegistry.Any && !Truce.Active)) return;

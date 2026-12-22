@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using Comfort.Common;
 using EFT;
 using HarmonyLib;
@@ -17,9 +19,11 @@ namespace Mercy
     // A demand only reaches the one bot under the crosshair, in range, hostile, with a clear
     // line between you (he can hear and see you). It brings his surrender check forward and
     // adds DemandPressure for that one check; it never forces compliance. Per-bot cooldown.
-    [HarmonyPatch(typeof(Player), nameof(Player.Say))]
-    internal static class SayPatch
+    internal sealed class SayPatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(Player), nameof(Player.Say));
+
+        [PatchPostfix]
         private static void Postfix(Player __instance, EPhraseTrigger phrase)
         {
             if (phrase != EPhraseTrigger.Stop || !Settings.DemandEnabled.Value || !Settings.Enabled.Value) return;

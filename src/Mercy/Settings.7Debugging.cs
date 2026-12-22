@@ -1,6 +1,8 @@
 using BepInEx.Configuration;
 using UnityEngine;
 
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
+
 namespace Mercy
 {
     // F12 section "7. Debugging": debug keys, logs, profiling, scenarios.

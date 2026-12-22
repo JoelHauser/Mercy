@@ -57,7 +57,7 @@ namespace Mercy
         {
             if (!Settings.Enabled.Value || !Settings.NaturalSurrender.Value) return;
             GameWorld world = Singleton<GameWorld>.Instance;
-            List<Player> all = world?.AllAlivePlayersList;
+            var all = world?.AllAlivePlayersList;
             if (all == null) return;
 
             float now = Time.time;
@@ -139,7 +139,7 @@ namespace Mercy
             float now = Time.time;
             if (now - h.PromptAt < PromptGap) return;
             h.PromptAt = now;
-            h.NextEval = Mathf.Min(h.NextEval, now + Settings.PromptCheckDelay.Value);
+            h.NextEval = UMath.Min(h.NextEval, now + Settings.PromptCheckDelay.Value);
         }
 
         internal enum RoleClass { None, Scav, Pmc, Boss, Raider }
@@ -252,7 +252,7 @@ namespace Mercy
             bool botFoe = enemy.IsAI;
             // Distance is logged, never a gate. Where he gives up towards is where he knows the
             // threat to be (in sight: exactly; else the EnemyInfo's last sighting), never more.
-            float dist = Vector3.Distance(enemy.Position, bot.Position);
+            float dist = UMath.Distance(enemy.Position, bot.Position);
             Vector3 knownAt = demanded ? enemy.Position : Perception.KnownPosition(owner, enemy, out _);
 
             // Mid weapon change: wait for the next check. (Mid-reload is fine: the surrender
@@ -270,13 +270,13 @@ namespace Mercy
             int hostiles = CountHostiles(owner, now);
             int friends = CountFriends(owner, bot, out int squadAlive) + 1;
             float ratio = hostiles / (float)friends;
-            float outnumbered = ratio > 1f ? Mathf.Clamp01((ratio - 1f) / (Settings.OutnumberedRatio.Value - 1f)) * armourDull : 0f;
+            float outnumbered = ratio > 1f ? UMath.Clamp01((ratio - 1f) / (Settings.OutnumberedRatio.Value - 1f)) * armourDull : 0f;
 
             float squad = 0f;
             string squadWhy = "none";
             if (h.SquadPeak > 1 && now - h.SquadLossTime < Settings.SquadMemory.Value)
             {
-                squad = Mathf.Clamp01((h.SquadPeak - h.SquadSeen) / (float)(h.SquadPeak - 1));
+                squad = UMath.Clamp01((h.SquadPeak - h.SquadSeen) / (float)(h.SquadPeak - 1));
                 squadWhy = $"lost {h.SquadPeak - h.SquadSeen} of {h.SquadPeak - 1}";
             }
             if (squadAlive > 0 && friends == 1 && Settings.AloneFactor.Value > squad)
@@ -286,8 +286,7 @@ namespace Mercy
             }
 
             int reasons = Count(injury) + Count(ammo) + Count(suppression) + Count(outnumbered) + Count(squad) + (demanded ? 1 : 0);
-            float pressure = Mathf.Clamp01(
-                Settings.InjuryWeight.Value * injury +
+            float pressure = UMath.Clamp01(Settings.InjuryWeight.Value * injury +
                 Settings.AmmoWeight.Value * ammo +
                 Settings.SuppressionWeight.Value * suppression +
                 Settings.OutnumberedWeight.Value * outnumbered +
@@ -299,8 +298,8 @@ namespace Mercy
 
             bool severe = injury >= Settings.SevereInjury.Value;
             bool pinned = rawFire >= Settings.PinnedLevel.Value;
-            if (severe) pressure = Mathf.Max(pressure, Settings.SeverePressure.Value);
-            if (pinned) pressure = Mathf.Max(pressure, Settings.PinnedPressure.Value);
+            if (severe) pressure = UMath.Max(pressure, Settings.SeverePressure.Value);
+            if (pinned) pressure = UMath.Max(pressure, Settings.PinnedPressure.Value);
 
             string gate;
             bool eligible;
@@ -349,7 +348,7 @@ namespace Mercy
             WildSpawnType role = bot.Profile.Info.Settings.Role;
             string personality = SurrenderRegistry.PersonalityOf(bot, h);
             float persMult = SainAdapter.Multiplier(personality);
-            float kitMult = h.KitValue < 0f ? 1f : 1f + Settings.KitValueWeight.Value * Mathf.Clamp01(h.KitValue / Settings.KitValueFull.Value);
+            float kitMult = h.KitValue < 0f ? 1f : 1f + Settings.KitValueWeight.Value * UMath.Clamp01(h.KitValue / Settings.KitValueFull.Value);
             float experience = Experience(bot, owner);
             float expMult = 1f - Settings.ExperienceComposure.Value * experience;
             float severeMult = severe ? Settings.SevereChanceBoost.Value : 1f;
@@ -367,15 +366,14 @@ namespace Mercy
             }
             float nerve = Settings.EffectiveNerve(h.Nerve);
             // The pressure curve: 0 at CurveStart, 1 at full pressure.
-            float curve = Mathf.Clamp01((pressure - Settings.CurveStart.Value) / Mathf.Max(0.05f, 1f - Settings.CurveStart.Value));
-            float chance = Mathf.Min(roleMax,
-                roleBase * curve * (1f - Settings.NerveResistance.Value * nerve) * persMult * kitMult * expMult * severeMult * demandMult * botMult);
+            float curve = UMath.Clamp01((pressure - Settings.CurveStart.Value) / UMath.Max(0.05f, 1f - Settings.CurveStart.Value));
+            float chance = UMath.Min(roleMax, roleBase * curve * (1f - Settings.NerveResistance.Value * nerve) * persMult * kitMult * expMult * severeMult * demandMult * botMult);
             if (h.SquadBoss)
             {
                 roleBase = roleMax = Settings.LoneBossChance.Value;
                 chance = LoneBossChanceFor(bossStress, nerve, persMult * expMult * botMult, out curve);
             }
-            chance = Mathf.Clamp01(chance);
+            chance = UMath.Clamp01(chance);
             float roll = Dice.Value;
             bool gives = eligible && roll < chance;
             if (eligible) SurrenderStats.Rolled(rc, gives);
@@ -384,7 +382,7 @@ namespace Mercy
 
             var sb = new StringBuilder();
             sb.Append($"{Restraint.Name(bot)} ({role}, lvl {bot.Profile?.Info?.Level}{(string.IsNullOrEmpty(personality) ? "" : ", " + personality)}) ");
-            sb.Append($"vs {Restraint.Name(enemy)}{(botFoe ? $" (bot {enemy.Profile?.Info?.Settings?.Role}, {credible})" : "")} {dist:0} m{(seenNow ? "" : $" (not in sight; believes him {Vector3.Distance(knownAt, enemy.Position):0} m from where he is)")}: pressure {pressure:0.00} [");
+            sb.Append($"vs {Restraint.Name(enemy)}{(botFoe ? $" (bot {enemy.Profile?.Info?.Settings?.Role}, {credible})" : "")} {dist:0} m{(seenNow ? "" : $" (not in sight; believes him {UMath.Distance(knownAt, enemy.Position):0} m from where he is)")}: pressure {pressure:0.00} [");
             sb.Append($"hurt {injury:0.00} ({injuryWhy}), ammo {ammo:0}, ");
             sb.Append($"fire {suppression:0.00} (near misses/hits {shots:0.0} = {ownFire:0.00}, SAIN {sainFire:0.00}, armour x{armourDull:0.00}), ");
             sb.Append($"outnumbered {outnumbered:0.00} ({hostiles} vs {friends}), squad {squad:0.00} ({squadWhy})]; {gate}; ");
@@ -476,7 +474,7 @@ namespace Mercy
                 if (hc.FindActiveEffect<IHeavyBleeding>(part) != null) { Worst(ref worst, ref why, 0.55f, "heavy bleeding"); break; }
                 if (hc.FindActiveEffect<ILightBleeding>(part) != null) Worst(ref worst, ref why, 0.3f, "light bleeding");
             }
-            return Mathf.Clamp01(worst);
+            return UMath.Clamp01(worst);
         }
 
         private static void Worst(ref float worst, ref string why, float value, string what)
@@ -498,16 +496,16 @@ namespace Mercy
         // blows: any one can carry it, none adds past 1. The squad loss isn't in it: that is
         // what makes him eligible, not what breaks him.
         internal static float LoneBossStress(float injury, float suppression, float ammo) =>
-            Mathf.Clamp01(1f - (1f - injury) * (1f - 0.8f * suppression) * (1f - 0.6f * ammo));
+            UMath.Clamp01(1f - (1f - injury) * (1f - 0.8f * suppression) * (1f - 0.6f * ammo));
 
         // His own chance setting, scaled by his state (0.25 at the floor, 1 at full stress), nerve
         // (the ordinary Nerve resistance) and the rest (personality x experience x bot threat);
         // never above the setting.
         internal static float LoneBossChanceFor(float stress, float nerve, float mult, out float curve)
         {
-            curve = 0.25f + 0.75f * Mathf.Clamp01((stress - LoneBossFloor) / (1f - LoneBossFloor));
+            curve = 0.25f + 0.75f * UMath.Clamp01((stress - LoneBossFloor) / (1f - LoneBossFloor));
             float max = Settings.LoneBossChance.Value;
-            return Mathf.Clamp(max * curve * (1f - Settings.NerveResistance.Value * nerve) * mult, 0f, max);
+            return UMath.Clamp(max * curve * (1f - Settings.NerveResistance.Value * nerve) * mult, 0f, max);
         }
 
         internal static bool LoneBossGate(BotHistory h, float stress, out string gate)
@@ -546,7 +544,7 @@ namespace Mercy
             }
             // 0.29.2: capped at full stress (Lighthouse raid: a first roll at 0.86 asked for 1.01, which
             // can't happen, so he never rolled again); at the cap he must still be worse than before.
-            float needs = Mathf.Min(h.LoneBossStress + LoneBossStep, 1f);
+            float needs = UMath.Min(h.LoneBossStress + LoneBossStep, 1f);
             if (h.LoneBossRolls > 0 && (stress < needs || stress <= h.LoneBossStress))
             {
                 SurrenderStats.Gate(NaturalGate.BossNoRollDue);
@@ -564,7 +562,7 @@ namespace Mercy
         internal static float Experience(Player bot, BotOwner owner)
         {
             int level = bot.Profile?.Info?.Level ?? 1;
-            float lvl = ClassOf(bot) == RoleClass.Scav ? 0f : Mathf.Clamp01((level - 1) / 39f);
+            float lvl = ClassOf(bot) == RoleClass.Scav ? 0f : UMath.Clamp01((level - 1) / 39f);
             float diff;
             switch (owner.Settings?._difficulty)
             {
@@ -573,7 +571,7 @@ namespace Mercy
                 case BotDifficulty.impossible: diff = 1f; break;
                 default: diff = 0.33f; break;
             }
-            return Mathf.Clamp01(0.6f * lvl + 0.4f * diff);
+            return UMath.Clamp01(0.6f * lvl + 0.4f * diff);
         }
 
         // Enemies he's seen recently and who are still alive.
@@ -590,7 +588,7 @@ namespace Mercy
                 if (Truce.Active && Truce.Blocks(owner.GetPlayer, e.Person)) continue;   // 0.28.0
                 if (e.IsVisible || now - e.PersonalLastSeenTime < memory) n++;
             }
-            return Mathf.Max(1, n);
+            return UMath.Max(1, n);
         }
 
         // Living squadmates close enough to matter, not counting himself; squadAlive counts
@@ -604,12 +602,12 @@ namespace Mercy
             int n = 0;
             for (int i = 0; i < group.MembersCount; i++)
             {
-                BotOwner m = group.Member(i);
+                BotOwner m = group.BotAt(i);
                 if (m == null || m == owner || m.IsDead) continue;
                 Player mp = m.GetPlayer;
                 if (mp == null || !Perception.Alive(mp)) continue;
                 squadAlive++;
-                if ((mp.Position - self.Position).sqrMagnitude <= r * r) n++;
+                if (UMath.SqrMagnitude((UMath.Sub(mp.Position, self.Position))) <= r * r) n++;
             }
             return n;
         }

@@ -164,7 +164,7 @@ namespace Mercy
         internal Participant Of(Player p)
         {
             if ((object)p == null) return null;
-            for (int i = 0; i < People.Count; i++) if ((object)People[i].Player == p) return People[i];
+            for (int i = 0; i < People.Count; i++) if (Il2CppHelpers.Same(People[i].Player, p)) return People[i];
             return null;
         }
 

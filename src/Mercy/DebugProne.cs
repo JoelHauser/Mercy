@@ -62,7 +62,7 @@ namespace Mercy
                 }
                 if (!SurrenderRegistry.HoldsBot(t.Bot) || t.Lays >= ReLays) { Tests.RemoveAt(i); continue; }
                 // Laid down again only once he is up, and not straight away (the get-up takes ~1 s).
-                if (t.Bot.IsInPronePose) { t.NextLay = Mathf.Max(t.NextLay, Time.time + 1.5f); continue; }
+                if (t.Bot.IsInPronePose) { t.NextLay = UMath.Max(t.NextLay, Time.time + 1.5f); continue; }
                 if (Time.time < t.NextLay) continue;
                 t.Lays++;
                 t.NextLay = Time.time + 1.5f;

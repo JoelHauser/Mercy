@@ -1,3 +1,5 @@
+using SPTushonka.Reflection.Patching;
+using System.Reflection;
 using System.Collections.Generic;
 using EFT;
 using HarmonyLib;
@@ -87,9 +89,11 @@ namespace Mercy
         internal static void Clear() { Tracked.Clear(); Logged.Clear(); NextChange.Clear(); }
     }
 
-    [HarmonyPatch(typeof(BotWeaponManager), nameof(BotWeaponManager.HaveBullets), MethodType.Getter)]
-    internal static class HaveBulletsPatch
+    internal sealed class HaveBulletsPatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredPropertyGetter(typeof(BotWeaponManager), nameof(BotWeaponManager.HaveBullets));
+
+        [PatchPostfix]
         private static void Postfix(BotWeaponManager __instance, ref bool __result)
         {
             if (!__result || WeaponState.Count == 0) return;
@@ -99,9 +103,11 @@ namespace Mercy
         }
     }
 
-    [HarmonyPatch(typeof(BotReload), nameof(BotReload.TryReload))]
-    internal static class TryReloadPatch
+    internal sealed class TryReloadPatch : MercyPatch
     {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(BotReload), nameof(BotReload.TryReload));
+
+        [PatchPrefix]
         private static bool Prefix(BotReload __instance, ref bool __result)
         {
             if (WeaponState.Count == 0) return true;
@@ -111,6 +117,37 @@ namespace Mercy
             WeaponState.Note(wm, "no reload started on a gun that is no longer in his hands");
             WeaponState.MaybeChange(wm);
             return false;
+        }
+    }
+
+    // 5.0, first raid 2026-12-22: a bot's vision (LookSensor) starts from his gun's muzzle: BotOwner.Fireport
+    // is a transform inside the gun's own object, and it keeps pointing there after the gun is dropped. When
+    // that object is destroyed (someone picks the gun up), LookSensor.UpdateLook threw on every update, and
+    // since BotsController.UpdateByUnity runs the vision tasks before the bots themselves, EVERY bot stopped
+    // moving until this one died. A dead muzzle is replaced by his own weapon bone (what the game uses when
+    // there is no muzzle); the next gun in his hands sets it again.
+    internal sealed class LookFromDeadGunPatch : MercyPatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(typeof(LookSensor), nameof(LookSensor.UpdateLook));
+
+        [PatchPrefix]
+        private static void Prefix(LookSensor __instance)
+        {
+            if (WeaponState.Count == 0) return;
+            try
+            {
+                BifacialTransform from = __instance._weaponRootTransform;
+                if (from == null || from.Original != null) return;
+                BotOwner o = __instance._botOwner;
+                if (o == null) return;
+                UnityEngine.Transform own = o.WeaponRoot?.Original;
+                if (own == null) own = o.MyHead?.Original;
+                if (own == null) return;
+                from.Original = own;
+                Player p = o.GetPlayer;
+                MercyPlugin.Log.LogInfo($"{(p != null ? Restraint.Name(p) : "a bot")}: his dropped gun is gone from the world; his eyes work from his own body now");
+            }
+            catch (System.Exception e) { MercyPlugin.Report("look sensor", e); }
         }
     }
 }

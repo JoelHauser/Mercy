@@ -3,6 +3,8 @@ using System.Text;
 using EFT;
 using UnityEngine;
 
+using KeyboardShortcut = BepInEx.Unity.IL2CPP.Configuration.KeyboardShortcut;
+
 namespace Mercy
 {
     // The scenario menu (keyboard only) and the scenario overlay.
@@ -47,7 +49,7 @@ namespace Mercy
             _dirty = true;
         }
 
-        private static bool Pressed(BepInEx.Configuration.KeyboardShortcut k)
+        private static bool Pressed(KeyboardShortcut k)
         {
             if (k.MainKey == KeyCode.None || !Input.GetKeyDown(k.MainKey)) return false;
             foreach (KeyCode m in k.Modifiers)
@@ -92,7 +94,7 @@ namespace Mercy
             InputGuard.Release();
         }
 
-        private static ScenarioPreset Current => ScenarioPresets.All[Mathf.Clamp(_preset, 0, ScenarioPresets.All.Count - 1)];
+        private static ScenarioPreset Current => ScenarioPresets.All[UMath.Clamp(_preset, 0, ScenarioPresets.All.Count - 1)];
 
         private static void BuildRows()
         {
@@ -123,7 +125,7 @@ namespace Mercy
             {
                 List<Scenario> l = Scenarios.List;
                 if (l.Count == 0) return null;
-                _evScenario = Mathf.Clamp(_evScenario, 0, l.Count - 1);
+                _evScenario = UMath.Clamp(_evScenario, 0, l.Count - 1);
                 return l[_evScenario];
             }
         }
@@ -134,7 +136,7 @@ namespace Mercy
             {
                 Scenario sc = EvScenario;
                 if (sc == null || sc.People.Count == 0) return null;
-                _evTarget = Mathf.Clamp(_evTarget, 0, sc.People.Count - 1);
+                _evTarget = UMath.Clamp(_evTarget, 0, sc.People.Count - 1);
                 return sc.People[_evTarget];
             }
         }
@@ -235,7 +237,7 @@ namespace Mercy
             if (Settings.ScenarioOverlay.Value && Scenarios.Any)
             {
                 if (_overlayText == null || now - _overlayAt > 0.25f) { _overlayText = BuildOverlay(_full, _full ? 10 : 5); _overlayAt = now; }
-                float w = Mathf.Min(720f, Screen.width * 0.45f);
+                float w = UMath.Min(720f, Screen.width * 0.45f);
                 Draw(new Rect(Screen.width - w - 10f, 60f, w, 0f), _overlayText);
             }
         }
@@ -243,7 +245,7 @@ namespace Mercy
         private static void Draw(Rect r, string text)
         {
             var c = new GUIContent(text);
-            r.height = Mathf.Min(Screen.height - r.y - 10f, _style.CalcHeight(c, r.width));
+            r.height = UMath.Min(Screen.height - UMath.Y(r) - 10f, _style.CalcHeight(c, UMath.Width(r)));
             GUI.Box(r, c, _style);
         }
 
@@ -298,7 +300,7 @@ namespace Mercy
                 }
                 case Row.EvEvent:
                 {
-                    ScenarioEvent e = ScenarioEvents.All[Mathf.Clamp(_evEvent, 0, ScenarioEvents.All.Length - 1)];
+                    ScenarioEvent e = ScenarioEvents.All[UMath.Clamp(_evEvent, 0, ScenarioEvents.All.Length - 1)];
                     string no = EvScenario == null ? "no scenario" : ScenarioEvents.Unavailable(EvScenario, e, EvTarget);
                     return $"Event: < {ScenarioEvents.Label(e)} >{(no == null ? "" : $"  <color=#888888>({no})</color>")}";
                 }
@@ -327,7 +329,7 @@ namespace Mercy
                 if (sc.Forced.Count > 0) sc_Append(sb, "#D9A54A", "Forced: " + string.Join("; ", sc.Forced));
                 if (full && sc.Conditions.Count > 0) sc_Append(sb, "#999999", "Set up: " + string.Join("; ", sc.Conditions));
                 foreach (Participant p in sc.People) Person(sb, sc, p, me, full);
-                int from = Mathf.Max(0, sc.Timeline.Count - timeline);
+                int from = UMath.Max(0, sc.Timeline.Count - timeline);
                 if (sc.Timeline.Count > 0) sb.Append("<color=#999999>Timeline:</color>\n");
                 for (int i = from; i < sc.Timeline.Count; i++)
                 {
@@ -368,7 +370,7 @@ namespace Mercy
             BotOwner o = p.Owner2;
             sb.Append($"{pl.Profile?.Nickname} ({p.Role}, squad {p.Squad}, group {o?.BotsGroup?.Id}){(p.Existing != null ? " existing raid bot" : "")}");
             if (p.Dead || !Perception.Alive(pl)) { sb.Append(" <color=#C75A4A>dead</color>\n"); return; }
-            float d = me != null ? Vector3.Distance(me.Position, pl.Position) : 0f;
+            float d = me != null ? UMath.Distance(me.Position, pl.Position) : 0f;
             sb.Append($" {d:0} m, hp {Arsenal.HealthFraction(pl):P0}");
             BotHistory h = SurrenderRegistry.HistoryOf(pl);
             sb.Append($", nerve {Settings.EffectiveNerve(h.Nerve):0.00}{(p.Nerve != null ? " (set)" : Settings.NerveOverride.Value ? " (debug override)" : "")}");
@@ -382,12 +384,12 @@ namespace Mercy
             sb.Append('\n');
 
             if (Captors.TryGet(pl, out CaptorState cs))
-                sb.Append($"   captor of {cs.Prisoner?.Name}: {cs.Mode} {Time.time - cs.ModeSince:0} s{(cs.ModeWhy != null ? $" ({Esc(cs.ModeWhy)})" : "")}, plan {cs.PlanName} step {cs.Step + 1}/{cs.Plan.Count}, lets go in {Mathf.Max(0f, cs.HoldUntil - Time.time):0} s{(Time.time < cs.GlanceUntil ? ", GLANCING AWAY" : "")}\n");
+                sb.Append($"   captor of {cs.Prisoner?.Name}: {cs.Mode} {Time.time - cs.ModeSince:0} s{(cs.ModeWhy != null ? $" ({Esc(cs.ModeWhy)})" : "")}, plan {cs.PlanName} step {cs.Step + 1}/{cs.Plan.Count}, lets go in {UMath.Max(0f, cs.HoldUntil - Time.time):0} s{(Time.time < cs.GlanceUntil ? ", GLANCING AWAY" : "")}\n");
 
             SurrenderState s = ScenarioOps.StateOf(p);
             if (s != null)
             {
-                sb.Append($"   {s.Phase} {Time.time - s.PhaseSince:0} s, captor {Restraint.Name(s.Captor)}{(s.Custody != null ? " (custody)" : "")}, {(s.Accepted ? "accepted" : $"unanswered ({Mathf.Max(0f, s.OfferUntil - Time.time):0} s left)")}");
+                sb.Append($"   {s.Phase} {Time.time - s.PhaseSince:0} s, captor {Restraint.Name(s.Captor)}{(s.Custody != null ? " (custody)" : "")}, {(s.Accepted ? "accepted" : $"unanswered ({UMath.Max(0f, s.OfferUntil - Time.time):0} s left)")}");
                 if (s.Order != Order.None) sb.Append($", order {s.Order}");
                 if (s.Phase == Phase.HandsUp)
                 {
@@ -397,10 +399,10 @@ namespace Mercy
                     if (s.Gesture != GestureKind.None) sb.Append($", gesture {s.Gesture}");
                 }
                 if (s.DroppedWeapon != null)
-                    sb.Append($", dropped {s.DroppedWeapon.ShortName.Localized()} {(s.GunGone ? "(he saw it gone)" : $"{Vector3.Distance(pl.Position, s.DropPosition):0.0} m away")}");
+                    sb.Append($", dropped {s.DroppedWeapon.ShortName.Localized()} {(s.GunGone ? "(he saw it gone)" : $"{UMath.Distance(pl.Position, s.DropPosition):0.0} m away")}");
                 if (s.TargetWeapon != null)
-                    sb.Append($", going for {s.TargetWeapon.ShortName.Localized()} {Vector3.Distance(pl.Position, s.TargetPoint):0.0} m{(s.Moving ? " (moving)" : "")}{(s.Scrambling ? " SCRAMBLE" : "")}");
-                else if (s.Moving) sb.Append($", moving, {Vector3.Distance(pl.Position, s.PathTarget):0} m to go");
+                    sb.Append($", going for {s.TargetWeapon.ShortName.Localized()} {UMath.Distance(pl.Position, s.TargetPoint):0.0} m{(s.Moving ? " (moving)" : "")}{(s.Scrambling ? " SCRAMBLE" : "")}");
+                else if (s.Moving) sb.Append($", moving, {UMath.Distance(pl.Position, s.PathTarget):0} m to go");
                 if (s.DrawPending) sb.Append(", drawing");
                 sb.Append('\n');
                 var entries = Restraint.EntriesFor(pl);
