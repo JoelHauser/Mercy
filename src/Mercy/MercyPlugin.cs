@@ -15,7 +15,7 @@ namespace Mercy
     // on the bot acts on his own (breaks, runs, rearms). A BigBrain layer owns the bot while
     // he's held; a postfix on Player.VisualPass poses the arms.
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-    [BepInDependency("xyz.drakia.bigbrain", "1.5.0")]
+    [BepInDependency("xyz.drakia.bigbrain", ">=2.0.0")]
     public class MercyPlugin : BasePlugin
     {
         public const string PluginGuid = "com.mybutthasarash.mercy";

@@ -6,7 +6,7 @@ LootingBotsAdapter, Teammates), `HeadFreeLook.cs`, `WeaponState.cs`.
 
 ## Dependency policy
 
-- Only hard dependency: BigBrain (`[BepInDependency("xyz.drakia.bigbrain", "1.5.0")]`). Everything
+- Only hard dependency: BigBrain (`[BepInDependency("xyz.drakia.bigbrain", ">=2.0.0")]`). Everything
   else (SAIN, ORBIT, Looting Bots, Pit Fireteam) is found by reflection at runtime and optional.
 - Never add `BepInIncompatibility`; never require removing another mod. The mod steps aside for
   installed ones (Joel's standing rule).
