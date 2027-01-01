@@ -51,4 +51,4 @@ Keys can be rebound in F12 > Mercy > 5. Commands and dialogue.
 scripts\pack.ps1 -SPTPath <your SPT folder> [-Install]
 ```
 
-Run it from PowerShell. It builds against your SPT install and writes the release zip to `dist/`. Developer notes are in [CLAUDE.md](CLAUDE.md) and [docs/](docs/).
+Run it from PowerShell. It builds against your SPT install and writes the release zip to `dist/`. Developer notes are in [docs/](docs/).
